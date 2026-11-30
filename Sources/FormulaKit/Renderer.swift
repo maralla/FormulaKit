@@ -68,6 +68,18 @@ public struct Renderer {
         case .symbol:
             return buildSymbolNode(node, options: options)
         case .function:
+            // LaTeX spacing commands → explicit horizontal space
+            let spacingEm: [String: Double] = [
+                "thinspace": 3.0 / 18.0,      // \,
+                "medspace": 2.0 / 9.0,        // \:  (and \> )
+                "thickspace": 5.0 / 18.0,     // \;
+                "negthinspace": -3.0 / 18.0,  // \!
+            ]
+            if let em = spacingEm[node.value] {
+                return SpaceNode(width: CGFloat(em) * options.fontSize)
+            }
+            if node.value == "quad" { return SpaceNode(width: options.fontSize) }
+            if node.value == "qquad" { return SpaceNode(width: options.fontSize * 2) }
             if node.value == "leftright" {
                 return buildLeftRightNode(node, options: options)
             }

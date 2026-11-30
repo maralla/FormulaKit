@@ -71,7 +71,6 @@ public struct SymbolNode: LayoutNode {
             return multiCharacterBox(options: options)
         }
 
-        let fm = FontMetrics.getMetrics(for: fontSize)
         let boxKey = Self.boxCacheKey(
             fontName: fontName,
             character: character,
