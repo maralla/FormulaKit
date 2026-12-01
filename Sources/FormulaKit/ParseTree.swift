@@ -825,11 +825,31 @@ public struct Parser {
         return try parseAtom()
     }
 
-    /// Like `\frac12`, `\hat x`, `\sqrt2` — braced group or a single math atom.
+    /// Like `\frac12`, `\hat x`, `\sqrt2` — a braced group, or exactly one
+    /// token.
+    ///
+    /// TeX takes a *single* token for an unbraced argument, so `\tfrac12` is
+    /// `\frac{1}{2}`. Parsing a whole atom here swallowed both digits as one
+    /// number and the second argument hit end-of-input.
     private mutating func parseArgumentOrAtom() throws -> ParseNode {
         skipWhitespace()
         if !isAtEnd && input[position] == "{" { return try parseGroup() }
-        return try parseAtom()
+        return try parseSingleToken()
+    }
+
+    /// One token: a command (`\alpha`), or one character.
+    private mutating func parseSingleToken() throws -> ParseNode {
+        skipWhitespace()
+        if isAtEnd { throw FormulaKit.ParseError("Unexpected end of input") }
+        if input[position] == "\\" { return try parseCommand() }
+        // A scripted or grouped atom still parses whole.
+        if input[position] == "{" { return try parseGroup() }
+        let character = input[position]
+        advance()
+        if character.isNumber || character == "." {
+            return ParseNode(type: .symbol, value: String(character))
+        }
+        return ParseNode(type: .symbol, value: String(character))
     }
 
     private mutating func parseTag() throws -> ParseNode {
