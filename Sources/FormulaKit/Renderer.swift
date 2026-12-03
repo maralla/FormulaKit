@@ -70,9 +70,9 @@ public struct Renderer {
         case .function:
             // LaTeX spacing commands → explicit horizontal space
             let spacingEm: [String: Double] = [
-                "thinspace": 3.0 / 18.0,      // \,
-                "medspace": 2.0 / 9.0,        // \:  (and \> )
-                "thickspace": 5.0 / 18.0,     // \;
+                "thinspace": 3.0 / 18.0,  // \,
+                "medspace": 2.0 / 9.0,  // \:  (and \> )
+                "thickspace": 5.0 / 18.0,  // \;
                 "negthinspace": -3.0 / 18.0,  // \!
             ]
             if let em = spacingEm[node.value] {
@@ -698,7 +698,10 @@ public struct Renderer {
                 options: options
             )
             return HorizontalBox(
-                children: [SpaceNode(width: spaceWidthMu(4, options: options)), modText, SpaceNode(width: spaceWidthMu(4, options: options))],
+                children: [
+                    SpaceNode(width: spaceWidthMu(4, options: options)), modText,
+                    SpaceNode(width: spaceWidthMu(4, options: options)),
+                ],
                 type: .mbin
             )
         case "sqrt":
@@ -856,7 +859,10 @@ public struct Renderer {
                 }
                 return ParseNode(type: .style, value: styleName, children: [child])
             }
-            return buildSupSubNode(ParseNode(type: .function, value: node.value, children: styledChildren), options: options)
+            return buildSupSubNode(
+                ParseNode(type: .function, value: node.value, children: styledChildren),
+                options: options
+            )
         } else {
             return buildLayoutNode(node, options: options)
         }
@@ -1175,7 +1181,8 @@ public struct Renderer {
         let metrics0 = FontMetrics.getMetrics(for: cellOptions.fontSize)
         let pt = 1.0 / metrics0.ptPerEm
         let arraycolsep = (envStem == "smallmatrix" ? 2.5 : 5.0) * pt * cellOptions.fontSize
-        let arrayskip = (envStem == "substack" || envStem == "smallmatrix" ? 0.75 : 1.0) * 12.0 * pt * cellOptions.fontSize
+        let arrayskip =
+            (envStem == "substack" || envStem == "smallmatrix" ? 0.75 : 1.0) * 12.0 * pt * cellOptions.fontSize
         let arstrutHeight = 0.7 * arrayskip
         let arstrutDepth = 0.3 * arrayskip
         let ruleThickness = metrics0.defaultRuleThickness * cellOptions.fontSize
@@ -1199,7 +1206,8 @@ public struct Renderer {
 
         var tableRows: [VerticalBox.Element] = []
         var totalHeight: CGFloat = 0
-        let rowGap: CGFloat = (envStem == "cases" || envStem == "rcases" || envStem == "aligned")
+        let rowGap: CGFloat =
+            (envStem == "cases" || envStem == "rcases" || envStem == "aligned")
             ? 0.22 * options.fontSize
             : 0.12 * options.fontSize
         for r in (0..<grid.count).reversed() {
@@ -1399,7 +1407,17 @@ public struct Renderer {
             options.resolvedMathFont.layout.scriptItalicCorrectionCapEm * options.fontSize
         )
         let subscriptExtraGap = options.resolvedMathFont.layout.subscriptExtraGapEm * options.fontSize
-        let integralSubKern: CGFloat = isIntegral ? -0.28 * options.fontSize : 0
+        // TeX Rule 18: a `\nolimits` operator's subscript tucks left by the
+        // operator's italic metric so it nests under the sign's slant. The
+        // metric is per-font (see ``MathFontProviding/bigOperatorSubTuckEm``).
+        let bigOpSubTuckEm = options.resolvedMathFont.bigOperatorSubTuckEm(
+            character: node.children[0].value,
+            displayStyle: options.style == .display
+        )
+        let integralSubKern: CGFloat =
+            bigOpSubTuckEm != 0
+            ? -bigOpSubTuckEm * options.fontSize - subscriptExtraGap
+            : 0
         let integralSupKern: CGFloat = isIntegral ? 0.06 * options.fontSize : 0
         var supsub: LayoutNode
         if let supm = supm, let subm = subm {
@@ -1435,7 +1453,11 @@ public struct Renderer {
                 subBox.height - 0.8 * metrics.xHeight * options.fontSize
             ); let italic = scriptItalicKern; var subChildren: [LayoutNode] = [];
             if isChar && italic > 0 { subChildren.append(SpaceNode(width: -italic)) };
-            subChildren.append(SpaceNode(width: subscriptExtraGap)); subChildren.append(subm);
+            let subLeading =
+                bigOpSubTuckEm != 0
+                ? -bigOpSubTuckEm * options.fontSize
+                : subscriptExtraGap
+            subChildren.append(SpaceNode(width: subLeading)); subChildren.append(subm);
             supsub = VerticalBox(
                 elements: [VerticalBox.Element(node: HorizontalBox(children: subChildren), shift: 0)],
                 position: .shift(subShift)
@@ -1467,8 +1489,12 @@ public struct Renderer {
         } else {
             effectiveOptions = options
         }
-        let numOpts = node.value == "cfrac" ? effectiveOptions : effectiveOptions.withStyle(effectiveOptions.style.fracNum())
-        let denOpts = node.value == "cfrac" ? effectiveOptions.withStyle(.displayCramped) : effectiveOptions.withStyle(effectiveOptions.style.fracDenom())
+        let numOpts =
+            node.value == "cfrac" ? effectiveOptions : effectiveOptions.withStyle(effectiveOptions.style.fracNum())
+        let denOpts =
+            node.value == "cfrac"
+            ? effectiveOptions.withStyle(.displayCramped)
+            : effectiveOptions.withStyle(effectiveOptions.style.fracDenom())
         let numerator = buildLayoutNode(node.children[0], options: numOpts),
             denominator = buildLayoutNode(node.children[1], options: denOpts),
             numBox = numerator.getBox(options: numOpts), denBox = denominator.getBox(options: denOpts),
@@ -1480,9 +1506,11 @@ public struct Renderer {
         let displayFrac = effectiveOptions.style == .display || node.value == "dfrac" || node.value == "cfrac"
         var ns: CGFloat, ds: CGFloat, cl: CGFloat;
         if displayFrac {
-            ns = metrics.num1 * effectiveOptions.fontSize; ds = metrics.denom1 * effectiveOptions.fontSize; cl = 3 * gapClear
+            ns = metrics.num1 * effectiveOptions.fontSize; ds = metrics.denom1 * effectiveOptions.fontSize;
+            cl = 3 * gapClear
         } else {
-            ns = metrics.num2 * effectiveOptions.fontSize; ds = metrics.denom2 * effectiveOptions.fontSize; cl = gapClear
+            ns = metrics.num2 * effectiveOptions.fontSize; ds = metrics.denom2 * effectiveOptions.fontSize;
+            cl = gapClear
         }
         let nb = ns - numBox.depth, nc = nb - (axis + 0.5 * rule); if nc < cl { ns += (cl - nc) }
         let dt = denBox.height - ds, dc = (axis - 0.5 * rule) - dt; if dc < cl { ds += (cl - dc) }
@@ -1490,7 +1518,7 @@ public struct Renderer {
             no = (rw - numBox.width) / 2,
             dof = (rw - denBox.width) / 2
         var elems: [VerticalBox.Element] = [
-            VerticalBox.Element(node: HorizontalBox(children: [SpaceNode(width: dof), denominator]), shift: -ds),
+            VerticalBox.Element(node: HorizontalBox(children: [SpaceNode(width: dof), denominator]), shift: -ds)
         ]
         if hasRule {
             elems.append(
@@ -1558,8 +1586,18 @@ public struct Renderer {
             ParseNode(type: .function, value: "operatorname", children: [ParseNode(type: .symbol, value: "mod")]),
             options: options
         )
-        let openP = SymbolNode(character: "(", type: .mopen, fontName: MathLogicalFontNames.mainRegular, fontSize: options.fontSize)
-        let closeP = SymbolNode(character: ")", type: .mclose, fontName: MathLogicalFontNames.mainRegular, fontSize: options.fontSize)
+        let openP = SymbolNode(
+            character: "(",
+            type: .mopen,
+            fontName: MathLogicalFontNames.mainRegular,
+            fontSize: options.fontSize
+        )
+        let closeP = SymbolNode(
+            character: ")",
+            type: .mclose,
+            fontName: MathLogicalFontNames.mainRegular,
+            fontSize: options.fontSize
+        )
         return HorizontalBox(
             children: [
                 SpaceNode(width: options.fontSize * 0.45),
@@ -1678,8 +1716,20 @@ private struct BoxedDecorationNode: LayoutNode {
         let botY = origin.y - contentBox.depth - pad - rule
         let totalH = topY + rule - botY
         let provider = options.resolvedMathFont
-        path.addPath(provider.renderRulePath(rect: CGRect(x: origin.x, y: topY, width: w, height: rule), role: .horizontalLine, options: options))
-        path.addPath(provider.renderRulePath(rect: CGRect(x: origin.x, y: botY, width: w, height: rule), role: .horizontalLine, options: options))
+        path.addPath(
+            provider.renderRulePath(
+                rect: CGRect(x: origin.x, y: topY, width: w, height: rule),
+                role: .horizontalLine,
+                options: options
+            )
+        )
+        path.addPath(
+            provider.renderRulePath(
+                rect: CGRect(x: origin.x, y: botY, width: w, height: rule),
+                role: .horizontalLine,
+                options: options
+            )
+        )
         path.addPath(MathPath(rect: CGRect(x: origin.x, y: botY, width: rule, height: totalH)))
         path.addPath(MathPath(rect: CGRect(x: origin.x + w - rule, y: botY, width: rule, height: totalH)))
         return path

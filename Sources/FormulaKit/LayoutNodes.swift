@@ -1,3 +1,4 @@
+// MARK: - BraceNode
 import Foundation
 
 // MARK: - AtomType
@@ -411,9 +412,6 @@ public struct VerticalBox: LayoutNode {
         return runs
     }
 }
-
-// MARK: - BraceNode
-import Foundation
 
 /// Horizontal ``\overbrace`` / ``\underbrace``. Ink and metrics come **only** from ``MathFontProviding/horizontalBraceLayout`` (font-specific; no engine fallback).
 public struct BraceNode: LayoutNode {

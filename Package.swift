@@ -14,7 +14,7 @@ let package = Package(
         .library(
             name: "FormulaKit",
             targets: ["FormulaKit"]
-        ),
+        )
     ],
     targets: [
         .target(
@@ -25,7 +25,10 @@ let package = Package(
         ),
         .testTarget(
             name: "FormulaKitTests",
-            dependencies: ["FormulaKit"]
+            dependencies: ["FormulaKit"],
+            resources: [
+                .copy("Fixtures")
+            ]
         ),
     ]
 )

@@ -25,7 +25,8 @@ struct FallbackMathFontBackend: MathFontBackend {
         if let gn = openTypeGlyphName, gn.contains("23DE") || gn.contains("23DF") {
             let w = fontSize * (0.63 + CGFloat(step) * 0.85)
             let isOver = gn.contains("23DE")
-            let bbox = isOver
+            let bbox =
+                isOver
                 ? CGRect(x: 0, y: fontSize * 0.58, width: w, height: fontSize * 0.24)
                 : CGRect(x: 0, y: -fontSize * 0.30, width: w, height: fontSize * 0.24)
             return MathGlyphMetrics(advanceWidth: w, boundingBox: bbox, inkRight: w)
@@ -38,7 +39,8 @@ struct FallbackMathFontBackend: MathFontBackend {
         }
         let adv = fontSize * (isCaligraphicCapital ? 0.72 : 0.52)
         let h = fontSize * 0.68
-        let d: CGFloat = ["g", "j", "p", "q", "y", "(", ")", "[", "]", "{", "}", "∫", "∑", "∏"].contains(character)
+        let d: CGFloat =
+            ["g", "j", "p", "q", "y", "(", ")", "[", "]", "{", "}", "∫", "∑", "∏"].contains(character)
             ? fontSize * 0.22
             : 0
         let bbox = CGRect(x: fontSize * 0.03, y: -d, width: adv * 0.9, height: h + d)

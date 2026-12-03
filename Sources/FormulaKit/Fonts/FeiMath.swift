@@ -23,7 +23,21 @@ public enum FeiMath {
         radicalVinculumJoinKernEm: -0.015
     )
 
-    static let delimiterSizing = STIX.Layout.delimiterSizing
+    /// Fei Math's own delimiter sizing (same values STIX tunes to, but owned
+    /// here: each font measures/tunes its own).
+    static let delimiterSizing = DelimiterSizing(
+        requiredHeightSlackEm: 0.045,
+        requiredHeightSlackMinPt: 1,
+        leftRightMaxExtraScale: 1.38,
+        leftRightTargetHeightMultiple: 1.06,
+        bigDelimiterMaxExtraScale: 1.12,
+        bigDelimiterMinHeightMultiples: [
+            "big": 1.22,
+            "Big": 1.78,
+            "bigg": 2.40,
+            "Bigg": 3.05,
+        ]
+    )
 
     static func isPrimaryMathFontAvailable(forFontSize size: CGFloat) -> Bool {
         MathFont.backend.isFontAvailable(postScriptName: primaryMathPostScriptName, fontSize: size)
@@ -101,13 +115,77 @@ public enum FeiMath {
             0x2A04: "uni2A04.s1", 0x2A06: "uni2A06.s1",
         ]
         if let op = dspMap[v] { return op }
-        let candidates = STIX.openTypeMathStretchDelimiterGlyphNames(for: character)
+        let candidates = FeiMath.openTypeMathStretchDelimiterGlyphNames(for: character)
         if candidates.count > 1 {
             let step = min(sizeTier * 2, candidates.count - 1)
             let candidate = candidates[step]
             if candidate != "bar.s\(step)" && candidate != "uni2016.s\(step)" { return candidate }
         }
         return nil
+    }
+
+    // MARK: - Stretchy delimiters & wide accents (Fei Math's own naming)
+
+    /// Measured against the bundled Fei Math `post` table: delimiters stretch
+    /// through `parenleft.s1...s12`-style tiers; the big operators use
+    /// `uniXXXX.s1` except the display integrals (`uniXXXX.dsp`).
+    static func openTypeMathStretchDelimiterGlyphNames(for character: String) -> [String] {
+        guard let base = openTypeMathDelimiterBaseGlyphName(character) else { return [] }
+        var names = [base]
+        for i in 1...12 {
+            names.append("\(base).s\(i)")
+        }
+        return names
+    }
+
+    static func openTypeMatchingDelimiterGlyphName(character: String, templateGlyphName: String?) -> String? {
+        guard let template = templateGlyphName, let ownBase = openTypeMathDelimiterBaseGlyphName(character) else {
+            return nil
+        }
+        if let dot = template.lastIndex(of: "."), template[dot...].hasPrefix(".s") {
+            return ownBase + String(template[dot...])
+        }
+        return ownBase
+    }
+
+    static func openTypeMathWideAccentGlyphNames(for accentCommand: String) -> [String] {
+        let base: String
+        switch accentCommand {
+        case "\\widehat", "\\hat": base = "circumflex"
+        case "\\widetilde", "\\tilde": base = "tilde"
+        case "\\widecheck", "\\check": base = "caroncomb"
+        case "\\overrightarrow", "\\vec": base = "uni20D7"
+        case "\\overleftarrow": base = "uni20D6"
+        default: return []
+        }
+        return (1...5).map { "\(base).s\($0)" }
+    }
+
+    static func horizontalBraceGlyphNameCandidates(isOver: Bool) -> [String] {
+        let base = isOver ? "uni23DE" : "uni23DF"
+        var names = [base]
+        for i in 1...5 {
+            names.append("\(base).s\(i)")
+        }
+        return names
+    }
+
+    private static func openTypeMathDelimiterBaseGlyphName(_ character: String) -> String? {
+        guard character.count == 1, let v = character.unicodeScalars.first?.value else { return nil }
+        switch v {
+        case 0x0028: return "parenleft"
+        case 0x0029: return "parenright"
+        case 0x005B: return "bracketleft"
+        case 0x005D: return "bracketright"
+        case 0x007B: return "braceleft"
+        case 0x007D: return "braceright"
+        case 0x007C: return "bar"
+        case 0x2016: return "uni2016"
+        case 0x2308, 0x2309, 0x230A, 0x230B: return String(format: "uni%04X", v)
+        case 0x27E8: return "uni27E8"
+        case 0x27E9: return "uni27E9"
+        default: return nil
+        }
     }
 
     // MARK: - Hand-Drawn Rule Rendering
@@ -192,26 +270,28 @@ public struct FeiMathFontProvider: MathFontProviding {
         FeiMath.isPrimaryMathFontAvailable(forFontSize: size)
     }
 
-    public func mathcalMappedLetter(_ character: Character) -> String? { STIX.mathcalMappedLetter(character) }
+    public func mathcalMappedLetter(_ character: Character) -> String? { MathGlyphNames.mathcalMappedLetter(character) }
 
     public func isCaligraphicScriptCapital(character: String, logicalFontName _: String) -> Bool {
-        STIX.isCaligraphicScriptCapital(character)
+        MathGlyphNames.isCaligraphicScriptCapital(character)
     }
 
-    public func mathbbMappedLetter(_ character: Character) -> String? { STIX.mathbbMappedLetter(character) }
+    public func mathbbMappedLetter(_ character: Character) -> String? { MathGlyphNames.mathbbMappedLetter(character) }
 
-    public func mathfrakMappedLetter(_ character: Character) -> String? { STIX.mathfrakMappedLetter(character) }
+    public func mathfrakMappedLetter(_ character: Character) -> String? {
+        MathGlyphNames.mathfrakMappedLetter(character)
+    }
 
     public func openTypeMathStretchDelimiterGlyphNames(for character: String) -> [String] {
-        STIX.openTypeMathStretchDelimiterGlyphNames(for: character)
+        FeiMath.openTypeMathStretchDelimiterGlyphNames(for: character)
     }
 
     public func openTypeMatchingStretchDelimiterGlyphName(character: String, templateGlyphName: String?) -> String? {
-        STIX.openTypeMatchingDelimiterGlyphName(character: character, templateGlyphName: templateGlyphName)
+        FeiMath.openTypeMatchingDelimiterGlyphName(character: character, templateGlyphName: templateGlyphName)
     }
 
     public func openTypeMathWideAccentGlyphNames(for accentCommand: String) -> [String] {
-        STIX.openTypeMathWideAccentGlyphNames(for: accentCommand)
+        FeiMath.openTypeMathWideAccentGlyphNames(for: accentCommand)
     }
 
     public func openTypeGlyphName(logicalFontName: String, character: String, textMode: Bool) -> String? {
@@ -224,12 +304,12 @@ public struct FeiMathFontProvider: MathFontProviding {
         bodyFontSize: CGFloat,
         mathFont: MathFontIdentifier
     ) -> MathFontHorizontalBraceLayout {
-        STIX.makeHorizontalBraceLayout(
+        MathGlyphNames.makeHorizontalBraceLayout(
             provider: self,
             isOver: isOver,
             layoutWidth: layoutWidth,
             bodyFontSize: bodyFontSize,
-            mathFont: mathFont
+            glyphNameCandidates: FeiMath.horizontalBraceGlyphNameCandidates(isOver: isOver)
         )
     }
 

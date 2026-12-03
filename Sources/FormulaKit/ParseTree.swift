@@ -151,6 +151,15 @@ public struct MathSymbols {
 
         // Delimiters
         "lbrace": "{", "rbrace": "}", "vert": "|", "Vert": "‖", "langle": "⟨", "rangle": "⟩",
+        // amsmath's left/right delimiters: `\lvert x \rvert` is the
+        // idiomatic way to write |x|. Without these the command name was
+        // emitted as literal letters — "lvertxrvert" — which is exactly the
+        // garbled formula that shows up in a transcript.
+        "lvert": "|", "rvert": "|", "lVert": "‖", "rVert": "‖",
+        "lparen": "(", "rparen": ")", "lBrack": "[", "rBrack": "]",
+        // Ellipses.
+        "dotsc": "…", "dotsb": "⋯", "dotsm": "⋯", "dotsi": "⋯",
+        "cdotp": "·", "ldotp": ".",
         "lfloor": "⌊", "rfloor": "⌋", "lceil": "⌈", "rceil": "⌉",
         "lbrack": "[", "rbrack": "]", "lgroup": "⟮", "rgroup": "⟯",
         "lmoustache": "⎰", "rmoustache": "⎱", "llbracket": "⟦", "rrbracket": "⟧",
@@ -296,7 +305,11 @@ public struct Parser {
                 let combined = primeNodes + sc.children
                 primeNodes.removeAll()
                 scripts.append(
-                    ParseNode(type: .function, value: "sup", children: [ParseNode(type: .group, value: "", children: combined)])
+                    ParseNode(
+                        type: .function,
+                        value: "sup",
+                        children: [ParseNode(type: .group, value: "", children: combined)]
+                    )
                 )
             } else {
                 scripts.append(sc)
@@ -304,7 +317,11 @@ public struct Parser {
         }
         if !primeNodes.isEmpty {
             scripts.insert(
-                ParseNode(type: .function, value: "sup", children: [ParseNode(type: .group, value: "", children: primeNodes)]),
+                ParseNode(
+                    type: .function,
+                    value: "sup",
+                    children: [ParseNode(type: .group, value: "", children: primeNodes)]
+                ),
                 at: 0
             )
         }
@@ -687,7 +704,11 @@ public struct Parser {
         advance()
         var rows: [ParseNode] = []
         while !isAtEnd && input[position] != "}" {
-            let cell = ParseNode(type: .group, value: "cell", children: try parseExpression(until: "}", stopOnRowEnd: true))
+            let cell = ParseNode(
+                type: .group,
+                value: "cell",
+                children: try parseExpression(until: "}", stopOnRowEnd: true)
+            )
             rows.append(ParseNode(type: .group, value: "row", children: [cell]))
             skipWhitespace()
             if !isAtEnd && input[position] == "\\" {

@@ -104,7 +104,12 @@ public protocol MathFontProviding: Sendable {
     var delimiterSizing: DelimiterSizing { get }
 
     /// Resolves the PostScript font name for a logical font slot and character.
-    func resolvedPostScriptFontName(logicalFontName: String, character: String, textMode: Bool, fontSize: CGFloat) -> String
+    func resolvedPostScriptFontName(
+        logicalFontName: String,
+        character: String,
+        textMode: Bool,
+        fontSize: CGFloat
+    ) -> String
 
     /// Whether the primary math face is installed.
     func isPrimaryMathFontAvailable(forFontSize: CGFloat) -> Bool
@@ -128,6 +133,12 @@ public protocol MathFontProviding: Sendable {
     func openTypeMatchingStretchDelimiterGlyphName(character: String, templateGlyphName: String?) -> String?
     func openTypeMathWideAccentGlyphNames(for accentCommand: String) -> [String]
     func openTypeGlyphName(logicalFontName: String, character: String, textMode: Bool) -> String?
+
+    /// TeX Rule 18 script kern for `\nolimits` big operators: how far (em) a subscript
+    /// is pulled left of the operator's advance so it nests under the sign's slant.
+    /// 0 = place at the advance (KaTeX does this for `\sum`). Sourced from the font
+    /// layer so a corrected font fixes layout without touching the algorithm.
+    func bigOperatorSubTuckEm(character: String, displayStyle: Bool) -> CGFloat
 
     // MARK: - Horizontal ``\overbrace`` / ``\underbrace`` & Rules
 
@@ -185,11 +196,13 @@ extension MathFontProviding {
     public func mathbbMappedLetter(_: Character) -> String? { nil }
     public func mathfrakMappedLetter(_: Character) -> String? { nil }
     public func openTypeMathStretchDelimiterGlyphNames(for _: String) -> [String] { [] }
-    public func openTypeMatchingStretchDelimiterGlyphName(character _: String, templateGlyphName _: String?) -> String? {
+    public func openTypeMatchingStretchDelimiterGlyphName(character _: String, templateGlyphName _: String?) -> String?
+    {
         nil
     }
     public func openTypeMathWideAccentGlyphNames(for _: String) -> [String] { [] }
     public func openTypeGlyphName(logicalFontName _: String, character _: String, textMode _: Bool) -> String? { nil }
+    public func bigOperatorSubTuckEm(character _: String, displayStyle _: Bool) -> CGFloat { 0 }
     public func renderRulePath(rect: CGRect, role _: MathRuleRole, options _: FormulaKit.Options) -> MathPath {
         MathPath(rect: rect)
     }

@@ -33,6 +33,29 @@ enum STIX {
         )
     }
 
+    /// TeX Rule 18 subscript tuck for `\nolimits` big operators (em).
+    ///
+    /// This is a **typographic-convention choice**, not a font-metric lookup.
+    /// STIX's `MATH` table is correct and *cannot* express the nesting: its
+    /// integrals are drawn entirely inside their advance (`MathItalicsCorrectionInfo`
+    /// = 0 for `uni222B`, 0.02em for the display variant, verified by parsing the
+    /// table), and TeX Rule 18's tuck is driven by the italic correction, i.e. by
+    /// ink overhanging the advance. cmex10's integral *does* overhang — its δ of
+    /// 0.4444em is what produces the nested look in TeX, and KaTeX
+    /// (`margin-left: -0.4445em` display / `-0.1945em` inline, cmsy10) and
+    /// MathJax (pixel-measured -0.447em) reproduce exactly those values. We
+    /// adopt the TeX convention for the integral family and 0 for `\sum`/`\prod`
+    /// (their advance already sits right, matching KaTeX's explicit 0).
+    /// A font that wants different script placement overrides this per font.
+    static func bigOperatorSubTuckEm(character: String, displayStyle: Bool) -> CGFloat {
+        switch character {
+        case "∫", "∮", "∬", "∭", "∯", "∰":
+            return displayStyle ? 0.4445 : 0.1945
+        default:
+            return 0
+        }
+    }
+
     static func isPrimaryMathFontAvailable(forFontSize size: CGFloat) -> Bool {
         MathFont.backend.isFontAvailable(postScriptName: primaryMathPostScriptName, fontSize: size)
     }
@@ -137,82 +160,12 @@ enum STIX {
         return [primaryMathPostScriptName, textPostScriptName]
     }
 
-    // MARK: - ``\mathcal`` & ``\mathbb``
+    // MARK: - ``\mathcal`` & ``\mathbb`` & ``\mathfrak``
 
-    private static let mathcalCapitalScalars: [UnicodeScalar] = [
-        UnicodeScalar(0x1D49C)!, UnicodeScalar(0x212C)!, UnicodeScalar(0x1D49E)!, UnicodeScalar(0x1D49F)!,
-        UnicodeScalar(0x2130)!, UnicodeScalar(0x2131)!, UnicodeScalar(0x1D4A2)!, UnicodeScalar(0x210B)!,
-        UnicodeScalar(0x2110)!, UnicodeScalar(0x1D4A5)!, UnicodeScalar(0x1D4A6)!, UnicodeScalar(0x2112)!,
-        UnicodeScalar(0x2133)!, UnicodeScalar(0x1D4A9)!, UnicodeScalar(0x1D4AA)!, UnicodeScalar(0x1D4AB)!,
-        UnicodeScalar(0x1D4AC)!, UnicodeScalar(0x211B)!, UnicodeScalar(0x1D4AE)!, UnicodeScalar(0x1D4AF)!,
-        UnicodeScalar(0x1D4B0)!, UnicodeScalar(0x1D4B1)!, UnicodeScalar(0x1D4B2)!, UnicodeScalar(0x1D4B3)!,
-        UnicodeScalar(0x1D4B4)!, UnicodeScalar(0x1D4B5)!,
-    ]
-
-    private static let mathcalLowerHoleReplacements: [UInt32: UnicodeScalar] = [
-        0x1D4BA: UnicodeScalar(0x212F)!,
-        0x1D4BC: UnicodeScalar(0x210A)!,
-        0x1D4C4: UnicodeScalar(0x2134)!,
-    ]
-
-    static func mathcalMappedLetter(_ character: Character) -> String? {
-        if let v = character.unicodeScalars.first?.value, v >= 0x41, v <= 0x5A {
-            return String(mathcalCapitalScalars[Int(v - 0x41)])
-        }
-        if let v = character.unicodeScalars.first?.value, v >= 0x61, v <= 0x7A {
-            let code = UInt32(0x1D4B6 + Int(v - 0x61))
-            return String(mathcalLowerHoleReplacements[code] ?? UnicodeScalar(code)!)
-        }
-        return nil
-    }
-
-    static func isCaligraphicScriptCapital(_ character: String) -> Bool {
-        guard character.unicodeScalars.count == 1, let u = character.unicodeScalars.first?.value else { return false }
-        return mathcalCapitalScalars.contains { $0.value == u }
-    }
-
-    private static let mathbbCapitalScalars: [UnicodeScalar] = [
-        UnicodeScalar(0x1D538)!, UnicodeScalar(0x1D539)!, UnicodeScalar(0x2102)!, UnicodeScalar(0x1D53B)!,
-        UnicodeScalar(0x1D53C)!, UnicodeScalar(0x1D53D)!, UnicodeScalar(0x1D53E)!, UnicodeScalar(0x210D)!,
-        UnicodeScalar(0x1D540)!, UnicodeScalar(0x1D541)!, UnicodeScalar(0x1D542)!, UnicodeScalar(0x1D543)!,
-        UnicodeScalar(0x1D544)!, UnicodeScalar(0x2115)!, UnicodeScalar(0x1D546)!, UnicodeScalar(0x2119)!,
-        UnicodeScalar(0x211A)!, UnicodeScalar(0x211D)!, UnicodeScalar(0x1D54A)!, UnicodeScalar(0x1D54B)!,
-        UnicodeScalar(0x1D54C)!, UnicodeScalar(0x1D54D)!, UnicodeScalar(0x1D54E)!, UnicodeScalar(0x1D54F)!,
-        UnicodeScalar(0x1D550)!, UnicodeScalar(0x2124)!,
-    ]
-
-    static func mathbbMappedLetter(_ character: Character) -> String? {
-        if let v = character.unicodeScalars.first?.value, v >= 0x41, v <= 0x5A {
-            return String(mathbbCapitalScalars[Int(v - 0x41)])
-        }
-        if let v = character.unicodeScalars.first?.value, v >= 0x61, v <= 0x7A {
-            return String(UnicodeScalar(0x1D552 + UInt32(v - 0x61))!)
-        }
-        if let v = character.unicodeScalars.first?.value, v >= 0x30, v <= 0x39 {
-            return String(UnicodeScalar(0x1D7D8 + UInt32(v - 0x30))!)
-        }
-        return nil
-    }
-
-    private static let mathfrakCapitalScalars: [UnicodeScalar] = [
-        UnicodeScalar(0x1D504)!, UnicodeScalar(0x1D505)!, UnicodeScalar(0x212D)!, UnicodeScalar(0x1D507)!,
-        UnicodeScalar(0x1D508)!, UnicodeScalar(0x1D509)!, UnicodeScalar(0x1D50A)!, UnicodeScalar(0x210C)!,
-        UnicodeScalar(0x2111)!, UnicodeScalar(0x1D50D)!, UnicodeScalar(0x1D50E)!, UnicodeScalar(0x1D50F)!,
-        UnicodeScalar(0x1D510)!, UnicodeScalar(0x1D511)!, UnicodeScalar(0x1D512)!, UnicodeScalar(0x1D513)!,
-        UnicodeScalar(0x1D514)!, UnicodeScalar(0x211C)!, UnicodeScalar(0x1D516)!, UnicodeScalar(0x1D517)!,
-        UnicodeScalar(0x1D518)!, UnicodeScalar(0x1D519)!, UnicodeScalar(0x1D51A)!, UnicodeScalar(0x1D51B)!,
-        UnicodeScalar(0x1D51C)!, UnicodeScalar(0x2128)!,
-    ]
-
-    static func mathfrakMappedLetter(_ character: Character) -> String? {
-        if let v = character.unicodeScalars.first?.value, v >= 0x41, v <= 0x5A {
-            return String(mathfrakCapitalScalars[Int(v - 0x41)])
-        }
-        if let v = character.unicodeScalars.first?.value, v >= 0x61, v <= 0x7A {
-            return String(UnicodeScalar(0x1D51E + UInt32(v - 0x61))!)
-        }
-        return nil
-    }
+    // The letter mappings are **font-agnostic** (they produce Unicode scalars
+    // that each font resolves through its own cmap) and live in
+    // ``MathGlyphNames``. Glyph *names* and variant schemes, by contrast, are
+    // font-specific and are measured below against this font's binary.
 
     static func openTypeMathWideAccentGlyphNames(for accentCommand: String) -> [String] {
         let base: String
@@ -226,6 +179,65 @@ enum STIX {
         }
         return (1...5).map { "\(base).s\($0)" }
     }
+
+    // MARK: - OpenType glyph naming (measured against this font)
+
+    /// Glyph names for slots whose glyph cannot be picked by cmap alone: the
+    /// size/display variants. Letters and symbols return `nil` and resolve via
+    /// cmap (this font's post table does not name them `u1D44E`-style; that
+    /// convention differs between STIX builds and must not be assumed).
+    ///
+    /// Every name below is verified against the bundled binary's post table by
+    /// the self-containment tests.
+    static func openTypeGlyphName(logicalFontName: String, character: String, textMode: Bool) -> String? {
+        guard !textMode, character.count == 1, let v = character.unicodeScalars.first?.value else { return nil }
+        switch logicalFontName {
+        case MathLogicalFontNames.size1Regular:
+            return sizeSlotGlyphName(forScalar: v, character: character, sizeTier: 1)
+        case MathLogicalFontNames.size2Regular:
+            return sizeSlotGlyphName(forScalar: v, character: character, sizeTier: 2)
+        case MathLogicalFontNames.size3Regular:
+            return sizeSlotGlyphName(forScalar: v, character: character, sizeTier: 3)
+        case MathLogicalFontNames.size4Regular:
+            return sizeSlotGlyphName(forScalar: v, character: character, sizeTier: 4)
+        case MathLogicalFontNames.mainRegular:
+            // Primes re-encode to the script-size glyph; U+2034 has no `.ssty`
+            // variant in this font (measured) and resolves via cmap.
+            switch v {
+            case 0x2032: return "minute.ssty"
+            case 0x2033: return "second.ssty"
+            default: return nil
+            }
+        default:
+            return nil
+        }
+    }
+
+    /// Measured from the bundled STIX Two Math `post` table: the display
+    /// integrals are `uniXXXX.dsp`, while `\sum`/`\prod`/`\coprod` and the
+    /// other large operators keep their `.s1` variant; `\sqrt` tiers run
+    /// `.s1...s3`.
+    private static func sizeSlotGlyphName(forScalar v: UInt32, character: String, sizeTier: Int) -> String? {
+        if v == 0x221A { return "uni221A.s\(min(max(sizeTier, 1), 3))" }
+        let variantMap: [UInt32: String] = [
+            0x2211: "uni2211.s1", 0x220F: "uni220F.s1", 0x2210: "uni2210.s1",
+            0x222B: "uni222B.dsp", 0x222C: "uni222C.dsp", 0x222D: "uni222D.dsp", 0x222E: "uni222E.dsp",
+            0x222F: "uni222F.dsp", 0x2230: "uni2230.dsp", 0x2231: "uni2231.dsp",
+            0x2232: "uni2232.dsp", 0x2233: "uni2233.dsp",
+            0x22C0: "uni22C0.s1", 0x22C1: "uni22C1.s1", 0x22C2: "uni22C2.s1", 0x22C3: "uni22C3.s1",
+            0x2A00: "uni2A00.s1", 0x2A01: "uni2A01.s1", 0x2A02: "uni2A02.s1",
+            0x2A04: "uni2A04.s1", 0x2A06: "uni2A06.s1",
+        ]
+        if let op = variantMap[v] { return op }
+        let candidates = openTypeMathStretchDelimiterGlyphNames(for: character)
+        if candidates.count > 1 {
+            let step = min(sizeTier * 2, candidates.count - 1)
+            let candidate = candidates[step]
+            // `bar` / `uni2016` have no small stretchy tiers in this font (measured).
+            if candidate != "bar.s\(step)" && candidate != "uni2016.s\(step)" { return candidate }
+        }
+        return nil
+    }
 }
 
 // MARK: - ``\overbrace`` / ``\underbrace``
@@ -238,122 +250,14 @@ extension STIX {
         bodyFontSize: CGFloat,
         mathFont _: MathFontIdentifier
     ) -> MathFontHorizontalBraceLayout {
-        let character = isOver ? "\u{23DE}" : "\u{23DF}"
-        let logical = MathLogicalFontNames.mainRegular
-        let psName = provider.resolvedPostScriptFontName(
-            logicalFontName: logical,
-            character: character,
-            textMode: false,
-            fontSize: bodyFontSize
-        )
-        let backend = MathFont.backend
-        let maxScale = provider.delimiterSizing.leftRightMaxExtraScale
-
-        if provider.isPrimaryMathFontAvailable(forFontSize: bodyFontSize) {
-            let names = horizontalBraceGlyphNameCandidates(isOver: isOver).filter {
-                backend.hasOpenTypeGlyph(named: $0, postScriptName: psName, fontSize: bodyFontSize)
-            }
-            if !names.isEmpty {
-                func inkMetrics(_ gn: String) -> (w: CGFloat, bbox: CGRect)? {
-                    guard
-                        let m = backend.measureGlyph(
-                            postScriptName: psName,
-                            character: character,
-                            fontSize: bodyFontSize,
-                            openTypeGlyphName: gn,
-                            isCaligraphicCapital: false,
-                            inkSlackPt: 0,
-                            isItalicSlot: false
-                        )
-                    else { return nil }
-                    return (max(m.boundingBox.width, m.advanceWidth), m.boundingBox)
-                }
-
-                var pick: (name: String, w: CGFloat)?
-                for name in names {
-                    if let m = inkMetrics(name), m.w * maxScale >= layoutWidth - 0.25 {
-                        pick = (name, m.w)
-                        break
-                    }
-                }
-                if pick == nil, let last = names.last, let m = inkMetrics(last) {
-                    pick = (last, m.w)
-                }
-                if let (glyphName, w0) = pick {
-                    let scale = min(maxScale, layoutWidth / max(w0, 0.0001))
-                    let effectiveFontSize = bodyFontSize * scale
-                    if let mDraw = backend.measureGlyph(
-                        postScriptName: psName,
-                        character: character,
-                        fontSize: effectiveFontSize,
-                        openTypeGlyphName: glyphName,
-                        isCaligraphicCapital: false,
-                        inkSlackPt: 0,
-                        isItalicSlot: false
-                    ) {
-                        let bbox = mDraw.boundingBox
-                        let cx = (bbox.minX + bbox.maxX) / 2
-                        return MathFontHorizontalBraceLayout(
-                            drawString: character,
-                            logicalFontName: logical,
-                            pointSize: effectiveFontSize,
-                            coreTextGlyphName: glyphName,
-                            layoutWidth: layoutWidth,
-                            height: bbox.maxY,
-                            depth: -bbox.minY,
-                            textOriginOffsetX: layoutWidth / 2 - cx
-                        )
-                    }
-                }
-            }
-        }
-
-        // Fallback to cmap glyph
-        guard
-            let m0 = backend.measureGlyph(
-                postScriptName: psName,
-                character: character,
-                fontSize: bodyFontSize,
-                openTypeGlyphName: nil,
-                isCaligraphicCapital: false,
-                inkSlackPt: 0,
-                isItalicSlot: false
-            )
-        else {
-            return MathFontHorizontalBraceLayout(
-                drawString: character,
-                logicalFontName: logical,
-                pointSize: bodyFontSize,
-                coreTextGlyphName: nil,
-                layoutWidth: layoutWidth,
-                height: 0,
-                depth: 0,
-                textOriginOffsetX: layoutWidth / 2
-            )
-        }
-        let w0 = max(m0.boundingBox.width, m0.advanceWidth)
-        let scale = min(maxScale, layoutWidth / max(w0, 0.0001))
-        let effective = bodyFontSize * scale
-        let mDraw = backend.measureGlyph(
-            postScriptName: psName,
-            character: character,
-            fontSize: effective,
-            openTypeGlyphName: nil,
-            isCaligraphicCapital: false,
-            inkSlackPt: 0,
-            isItalicSlot: false
-        ) ?? m0
-        let bbox = mDraw.boundingBox
-        let cx = (bbox.minX + bbox.maxX) / 2
-        return MathFontHorizontalBraceLayout(
-            drawString: character,
-            logicalFontName: logical,
-            pointSize: effective,
-            coreTextGlyphName: nil,
+        // Font-agnostic algorithm (``MathGlyphNames``); the brace glyph-name
+        // candidates are STIX's own, measured against this font's post table.
+        MathGlyphNames.makeHorizontalBraceLayout(
+            provider: provider,
+            isOver: isOver,
             layoutWidth: layoutWidth,
-            height: bbox.maxY,
-            depth: -bbox.minY,
-            textOriginOffsetX: layoutWidth / 2 - cx
+            bodyFontSize: bodyFontSize,
+            glyphNameCandidates: horizontalBraceGlyphNameCandidates(isOver: isOver)
         )
     }
 }
@@ -395,15 +299,17 @@ public struct STIXMathFontProvider: MathFontProviding {
         STIX.isPrimaryMathFontAvailable(forFontSize: size)
     }
 
-    public func mathcalMappedLetter(_ character: Character) -> String? { STIX.mathcalMappedLetter(character) }
+    public func mathcalMappedLetter(_ character: Character) -> String? { MathGlyphNames.mathcalMappedLetter(character) }
 
     public func isCaligraphicScriptCapital(character: String, logicalFontName _: String) -> Bool {
-        STIX.isCaligraphicScriptCapital(character)
+        MathGlyphNames.isCaligraphicScriptCapital(character)
     }
 
-    public func mathbbMappedLetter(_ character: Character) -> String? { STIX.mathbbMappedLetter(character) }
+    public func mathbbMappedLetter(_ character: Character) -> String? { MathGlyphNames.mathbbMappedLetter(character) }
 
-    public func mathfrakMappedLetter(_ character: Character) -> String? { STIX.mathfrakMappedLetter(character) }
+    public func mathfrakMappedLetter(_ character: Character) -> String? {
+        MathGlyphNames.mathfrakMappedLetter(character)
+    }
 
     public func openTypeMathStretchDelimiterGlyphNames(for character: String) -> [String] {
         STIX.openTypeMathStretchDelimiterGlyphNames(for: character)
@@ -417,8 +323,12 @@ public struct STIXMathFontProvider: MathFontProviding {
         STIX.openTypeMathWideAccentGlyphNames(for: accentCommand)
     }
 
+    public func bigOperatorSubTuckEm(character: String, displayStyle: Bool) -> CGFloat {
+        STIX.bigOperatorSubTuckEm(character: character, displayStyle: displayStyle)
+    }
+
     public func openTypeGlyphName(logicalFontName: String, character: String, textMode: Bool) -> String? {
-        FeiMath.openTypeGlyphName(logicalFontName: logicalFontName, character: character, textMode: textMode)
+        STIX.openTypeGlyphName(logicalFontName: logicalFontName, character: character, textMode: textMode)
     }
 
     public func horizontalBraceLayout(

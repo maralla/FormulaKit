@@ -930,7 +930,7 @@ final class FormulaKitTests: XCTestCase {
         let frak = try FormulaKit.render(#"\mathfrak{g} \oplus \mathfrak{R}"#)
         let frakScalars = frak.textRuns.map(\.string).joined().unicodeScalars
         XCTAssertTrue(frakScalars.contains { $0.value == 0x1D524 })  // 𝔤
-        XCTAssertTrue(frakScalars.contains { $0.value == 0x211C })   // ℜ
+        XCTAssertTrue(frakScalars.contains { $0.value == 0x211C })  // ℜ
 
         // 3. Primes f'(x) and f''(x)
         let primes = try FormulaKit.render(#"f'(x) + f''_0(x)"#)
@@ -944,7 +944,9 @@ final class FormulaKitTests: XCTestCase {
         XCTAssertTrue(notStr.contains("≰"))
 
         // 5. \overline, \underline, \boxed, \cancel, \xcancel
-        let deco = try FormulaKit.render(#"\overline{z_1 + z_2} + \underline{w} + \boxed{E = mc^2} + \cancel{x} + \xcancel{y}"#)
+        let deco = try FormulaKit.render(
+            #"\overline{z_1 + z_2} + \underline{w} + \boxed{E = mc^2} + \cancel{x} + \xcancel{y}"#
+        )
         XCTAssertFalse(deco.decorationPath.boundingBoxOfPath.isEmpty)
 
         // 6. \substack, \limits, \nolimits, \choose, \tfrac, \cfrac, \pmod
@@ -954,7 +956,9 @@ final class FormulaKitTests: XCTestCase {
         XCTAssertGreaterThan(adv.rootBox.width, 0)
 
         // 7. Wide accents & extensible arrows with optional subscript
-        let wide = try FormulaKit.render(#"\widehat{ABC} + \widetilde{xyz} + \hat{i} + \hat{j} \xrightarrow[\text{below}]{\text{above}} Y"#)
+        let wide = try FormulaKit.render(
+            #"\widehat{ABC} + \widetilde{xyz} + \hat{i} + \hat{j} \xrightarrow[\text{below}]{\text{above}} Y"#
+        )
         let wideStr = wide.textRuns.map(\.string).joined()
         XCTAssertTrue(wideStr.contains("ı"))
         XCTAssertTrue(wideStr.contains("ȷ"))
