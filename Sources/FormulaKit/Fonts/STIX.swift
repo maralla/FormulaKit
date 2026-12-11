@@ -279,14 +279,8 @@ public struct STIXMathFontProvider: MathFontProviding {
 
     public var delimiterSizing: DelimiterSizing { STIX.Layout.delimiterSizing }
     public var metrics: FontMetrics.MetricsSet {
-        guard let face = MathFont.backend as? TrueTypeMathFace else {
-            return FontMetrics.textstyle
-        }
-        // A Fei face has its own provider and metrics; never borrow them for
-        // STIX. Unknown STIX-compatible faces still use their own metrics.
-        return face.postScriptName.lowercased().contains("fei")
-            ? FontMetrics.textstyle
-            : face.fontMetrics
+        // The host supplies the STIX face as the active backend.
+        (MathFont.backend as? TrueTypeMathFace)?.fontMetrics ?? FontMetrics.textstyle
     }
     public var primaryMathPostScriptName: String { STIX.primaryMathPostScriptName }
     public var supplementalFontsDirectoryHint: String { STIX.supplementalFontsDirectoryHint }

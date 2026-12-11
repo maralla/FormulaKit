@@ -12,6 +12,13 @@ public enum FeiMath {
         Bundle.module.url(forResource: resourceName, withExtension: resourceExtension)
     }
 
+    /// The face Fei's metrics belong to. Fei never reads the host's active
+    /// backend for its own constants.
+    static let bundledFace: TrueTypeMathFace? = {
+        guard let url = bundledFontURL else { return nil }
+        return try? TrueTypeMathFace(path: url.path)
+    }()
+
     static let layoutTuning = MathFontLayoutTuning(
         subscriptExtraGapEm: 0.06,
         scriptItalicCorrectionCapEm: 0.2,
@@ -23,8 +30,7 @@ public enum FeiMath {
         radicalVinculumJoinKernEm: -0.015
     )
 
-    /// Fei Math's own delimiter sizing (same values STIX tunes to, but owned
-    /// here: each font measures/tunes its own).
+    /// Fei Math's own delimiter sizing.
     static let delimiterSizing = DelimiterSizing(
         requiredHeightSlackEm: 0.045,
         requiredHeightSlackMinPt: 1,
@@ -255,13 +261,7 @@ public struct FeiMathFontProvider: MathFontProviding {
     public var layout: MathFontLayoutTuning { FeiMath.layoutTuning }
     public var delimiterSizing: DelimiterSizing { FeiMath.delimiterSizing }
     public var metrics: FontMetrics.MetricsSet {
-        guard let face = MathFont.backend as? TrueTypeMathFace else {
-            return FontMetrics.textstyle
-        }
-        // STIX has its own provider and metrics; never borrow them for Fei.
-        return face.postScriptName.lowercased().contains("stix")
-            ? FontMetrics.textstyle
-            : face.fontMetrics
+        FeiMath.bundledFace?.fontMetrics ?? FontMetrics.textstyle
     }
     public var primaryMathPostScriptName: String { FeiMath.primaryMathPostScriptName }
     public var supplementalFontsDirectoryHint: String { FeiMath.supplementalFontsDirectoryHint }

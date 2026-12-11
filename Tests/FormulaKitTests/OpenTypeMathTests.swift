@@ -58,8 +58,6 @@ final class OpenTypeMathTests: XCTestCase {
         XCTAssertEqual(options.withStyle(.script).fontSize, 11.2, accuracy: 0.001)
         XCTAssertEqual(options.withStyle(.scriptScript).fontSize, 8.8, accuracy: 0.001)
 
-        let feiFace = try TrueTypeMathFace(path: try XCTUnwrap(FeiMath.bundledFontURL).path)
-        MathFont.backend = feiFace
         let fei = FeiMathFontProvider()
         let feiMetrics = fei.metrics
         XCTAssertEqual(feiMetrics.xHeight, 0.468, accuracy: 0.005)
