@@ -21,6 +21,43 @@ private enum RendererDelimiterTiers {
     ]
 }
 
+/// Atom-classification tables are immutable. Building these arrays for every
+/// symbol made cold layout allocate and linearly scan thousands of strings.
+private enum RendererAtomSets {
+    static let binaryOperators: Set<String> = [
+        "+", "-", "±", "∓", "×", "÷", "*", "∗", "⋆", "\u{22C5}", "\u{2299}", "∘", "•",
+        "∧", "∨", "∩", "∪", "⊎", "⊓", "⊔", "⊖", "◯", "≀", "⨿", "&", "⊕", "⊗", "⊘", "∖",
+        "⊞", "⊟", "⊠", "⊡", "◁", "▷", "⋉", "⋊", "⋇", "⊺", "⊻", "⊼", "†", "‡", "⋒", "⋓",
+    ]
+    static let relations: Set<String> = [
+        "=", "<", ">", "≤", "≥", "≈", "≉", "≠", "≢", "≰", "≱", "≮", "≯", "≁", "≇", "≄",
+        "←", "→", "⇐", "⇒", "↔", "⇔", "↑", "↓", "⇑", "⇓", "↕", "⇕",
+        "⟵", "⟶", "⟷", "⟸", "⟹", "⟺", "↦", "⟼",
+        "↗", "↘", "↙", "↖", "↩", "↪", "↼", "⇀", "↽", "⇁", "↿", "↾", "⇃", "⇂", "⇌", "⇋",
+        "⇝", "↭", "↞", "↠", "↢", "↣", "↶", "↷", "↺", "↻", "⇈", "⇊", "⇇", "⇉", "⇆", "⇄", "⊸",
+        "∈", "∉", "⊂", "⊃", "⊆", "⊇", "⫅", "⫆", "⊄", "⊅", "⊈", "⊉", "⊊", "⊋", "⊏", "⊐",
+        "≡", "∼", "≅", "∝", "≺", "≻", "⪯", "⪰", "≃", "≍", "≪", "≫", "⋘", "⋙", "≲", "≳", "⩽", "⩾",
+        "∣", "∤", "∥", "∦", "⊥", "⋈", "⌣", "⌢", "∋", "∌", "⊢", "⊣", "⊩", "⊬", "⊭",
+        "≐", "≜", "≗", "⊑", "⊒", "⊨", "∴", "∵", "\u{2236}",
+    ]
+    static let punctuation: Set<String> = [",", ";", "\u{2026}", "\u{22EF}", "\u{22EE}", "\u{22F1}"]
+    static let opening: Set<String> = ["(", "[", "{", "|", "⌊", "⌈", "⟨", "⟮", "⟦"]
+    static let closing: Set<String> = [")", "]", "}", "|", "⌋", "⌉", "⟩", "⟯", "⟧"]
+    static let operatorNames: Set<String> = [
+        "sin", "cos", "tan", "cot", "sec", "csc", "sinh", "cosh", "tanh", "coth", "sech", "csch",
+        "arcsin", "arccos", "arctan", "arccot", "arcsec", "arccsc", "arsinh", "arcosh", "artanh",
+        "ln", "log", "lg", "exp", "lim", "limsup", "liminf", "sup", "inf", "max", "min",
+        "argmin", "argmax", "det", "dim", "ker", "hom", "im", "deg", "arg", "gcd", "lcm", "Pr",
+        "sgn", "tr", "trace", "rank", "diag", "erf",
+    ]
+    static let spacingEm: [String: Double] = [
+        "thinspace": 3.0 / 18.0,
+        "medspace": 2.0 / 9.0,
+        "thickspace": 5.0 / 18.0,
+        "negthinspace": -3.0 / 18.0,
+    ]
+}
+
 /// Renders a parse tree into a composite math layout.
 public struct Renderer {
     private let options: FormulaKit.Options
@@ -69,13 +106,7 @@ public struct Renderer {
             return buildSymbolNode(node, options: options)
         case .function:
             // LaTeX spacing commands → explicit horizontal space
-            let spacingEm: [String: Double] = [
-                "thinspace": 3.0 / 18.0,  // \,
-                "medspace": 2.0 / 9.0,  // \:  (and \> )
-                "thickspace": 5.0 / 18.0,  // \;
-                "negthinspace": -3.0 / 18.0,  // \!
-            ]
-            if let em = spacingEm[node.value] {
+            if let em = RendererAtomSets.spacingEm[node.value] {
                 return SpaceNode(width: CGFloat(em) * options.fontSize)
             }
             if node.value == "quad" { return SpaceNode(width: options.fontSize) }
@@ -165,39 +196,19 @@ public struct Renderer {
     }
 
     private func getAtomType(for value: String) -> AtomType {
-        let operators = [
-            "sin", "cos", "tan", "cot", "sec", "csc", "sinh", "cosh", "tanh", "coth", "sech", "csch",
-            "arcsin", "arccos", "arctan", "arccot", "arcsec", "arccsc", "arsinh", "arcosh", "artanh",
-            "ln", "log", "lg", "exp", "lim", "limsup", "liminf", "sup", "inf", "max", "min",
-            "argmin", "argmax", "det", "dim", "ker", "hom", "im", "deg", "arg", "gcd", "lcm", "Pr",
-            "sgn", "tr", "trace", "rank", "diag", "erf",
-        ]
-
-        if [
-            "+", "-", "±", "∓", "×", "÷", "*", "∗", "⋆", "\u{22C5}", "\u{2299}", "∘", "•",
-            "∧", "∨", "∩", "∪", "⊎", "⊓", "⊔", "⊖", "◯", "≀", "⨿", "&", "⊕", "⊗", "⊘", "∖",
-            "⊞", "⊟", "⊠", "⊡", "◁", "▷", "⋉", "⋊", "⋇", "⊺", "⊻", "⊼", "†", "‡", "⋒", "⋓",
-        ].contains(value) {
+        if RendererAtomSets.binaryOperators.contains(value) {
             return .mbin
-        } else if [
-            "=", "<", ">", "≤", "≥", "≈", "≉", "≠", "≢", "≰", "≱", "≮", "≯", "≁", "≇", "≄",
-            "←", "→", "⇐", "⇒", "↔", "⇔", "↑", "↓", "⇑", "⇓", "↕", "⇕",
-            "⟵", "⟶", "⟷", "⟸", "⟹", "⟺", "↦", "⟼",
-            "↗", "↘", "↙", "↖", "↩", "↪", "↼", "⇀", "↽", "⇁", "↿", "↾", "⇃", "⇂", "⇌", "⇋",
-            "⇝", "↭", "↞", "↠", "↢", "↣", "↶", "↷", "↺", "↻", "⇈", "⇊", "⇇", "⇉", "⇆", "⇄", "⊸",
-            "∈", "∉", "⊂", "⊃", "⊆", "⊇", "⫅", "⫆", "⊄", "⊅", "⊈", "⊉", "⊊", "⊋", "⊏", "⊐",
-            "≡", "∼", "≅", "∝", "≺", "≻", "⪯", "⪰", "≃", "≍", "≪", "≫", "⋘", "⋙", "≲", "≳", "⩽", "⩾",
-            "∣", "∤", "∥", "∦", "⊥", "⋈", "⌣", "⌢", "∋", "∌", "⊢", "⊣", "⊩", "⊬", "⊭",
-            "≐", "≜", "≗", "⊑", "⊒", "⊨", "∴", "∵", "\u{2236}",
-        ].contains(value) {
+        } else if RendererAtomSets.relations.contains(value) {
             return .mrel
-        } else if [",", ";", "\u{2026}", "\u{22EF}", "\u{22EE}", "\u{22F1}"].contains(value) {
+        } else if RendererAtomSets.punctuation.contains(value) {
             return .mpunct
-        } else if ["(", "[", "{", "|", "⌊", "⌈", "⟨", "⟮", "⟦"].contains(value) {
+        } else if RendererAtomSets.opening.contains(value) {
             return .mopen
-        } else if [")", "]", "}", "|", "⌋", "⌉", "⟩", "⟯", "⟧"].contains(value) {
+        } else if RendererAtomSets.closing.contains(value) {
             return .mclose
-        } else if RendererSymbolSets.largeOperators.contains(value) || operators.contains(value) {
+        } else if RendererSymbolSets.largeOperators.contains(value)
+            || RendererAtomSets.operatorNames.contains(value)
+        {
             return .mop
         }
         return .mord

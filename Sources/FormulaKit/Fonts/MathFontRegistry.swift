@@ -58,6 +58,15 @@ public final class MathFontRegistry: @unchecked Sendable {
     private let lock = NSLock()
     private var providers: [MathFontIdentifier: any MathFontProviding] = [:]
     private var _backend: any MathFontBackend
+    private var _generation: UInt64 = 0
+
+    /// Bumped when the active backend or a registered provider changes.
+    /// Layout caches use this to avoid reusing metrics from a different face.
+    public var generation: UInt64 {
+        lock.lock()
+        defer { lock.unlock() }
+        return _generation
+    }
 
     /// Used when ``FormulaKit/Options/mathFont`` is missing from the registry.
     public var defaultIdentifier: MathFontIdentifier
@@ -71,6 +80,7 @@ public final class MathFontRegistry: @unchecked Sendable {
         set {
             lock.lock()
             _backend = newValue
+            _generation &+= 1
             lock.unlock()
         }
     }
@@ -90,6 +100,7 @@ public final class MathFontRegistry: @unchecked Sendable {
     public func register(_ provider: some MathFontProviding) {
         lock.lock()
         providers[provider.identifier] = provider
+        _generation &+= 1
         lock.unlock()
     }
 

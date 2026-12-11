@@ -162,7 +162,7 @@ public struct RuleNode: LayoutNode {
     }
 
     public func getBox(options: FormulaKit.Options) -> Box {
-        return Box(width: width, height: height, depth: depth)
+        Box(width: width, height: height, depth: depth)
     }
 
     public func renderDecoration(at origin: CGPoint, options: FormulaKit.Options) -> MathPath {
@@ -217,6 +217,18 @@ public struct SmashNode: LayoutNode {
     }
 }
 
+private struct BoxCacheKey: Equatable {
+    let fontSize: CGFloat
+    let style: FormulaKit.MathStyle
+    let mathFont: MathFontIdentifier
+    let fontGeneration: UInt64
+}
+
+private final class BoxCache {
+    var key: BoxCacheKey?
+    var box: Box?
+}
+
 // MARK: - HorizontalBox
 
 /// A LayoutNode that arranges its children horizontally.
@@ -226,6 +238,7 @@ public struct HorizontalBox: LayoutNode {
 
     /// The children of this box.
     public let children: [LayoutNode]
+    private let boxCache = BoxCache()
 
     public init(children: [LayoutNode], type: AtomType = .mord) {
         self.children = children
@@ -235,6 +248,15 @@ public struct HorizontalBox: LayoutNode {
     public func getBox(options: FormulaKit.Options) -> Box {
         if children.isEmpty {
             return Box()
+        }
+        let key = BoxCacheKey(
+            fontSize: options.fontSize,
+            style: options.style,
+            mathFont: options.mathFont,
+            fontGeneration: MathFontRegistry.shared.generation
+        )
+        if boxCache.key == key, let cached = boxCache.box {
+            return cached
         }
 
         var width: CGFloat = 0
@@ -254,7 +276,10 @@ public struct HorizontalBox: LayoutNode {
         // report italic correction from serifs; that must not kern the whole operator away
         // from the following delimiter (e.g. `\tanh(z)` vs `\mathcal{N}(…)`).
         let outgoingItalic: CGFloat = (type == .mop) ? 0 : lastItalicCorrection
-        return Box(width: width, height: height, depth: depth, italicCorrection: outgoingItalic)
+        let box = Box(width: width, height: height, depth: depth, italicCorrection: outgoingItalic)
+        boxCache.key = key
+        boxCache.box = box
+        return box
     }
 
     public func renderDecoration(at origin: CGPoint, options: FormulaKit.Options) -> MathPath {
@@ -307,6 +332,7 @@ public struct VerticalBox: LayoutNode {
 
     public let elements: [Element]
     public let position: PositionType
+    private let boxCache = BoxCache()
 
     public init(elements: [Element], position: PositionType = .shift(0), type: AtomType = .minner) {
         self.elements = elements
@@ -317,6 +343,15 @@ public struct VerticalBox: LayoutNode {
     public func getBox(options: FormulaKit.Options) -> Box {
         if elements.isEmpty {
             return Box()
+        }
+        let key = BoxCacheKey(
+            fontSize: options.fontSize,
+            style: options.style,
+            mathFont: options.mathFont,
+            fontGeneration: MathFontRegistry.shared.generation
+        )
+        if boxCache.key == key, let cached = boxCache.box {
+            return cached
         }
 
         let elementBoxes = elements.map { $0.node.getBox(options: options) }
@@ -363,7 +398,10 @@ public struct VerticalBox: LayoutNode {
             }
         }
 
-        return Box(width: width, height: height, depth: depth)
+        let box = Box(width: width, height: height, depth: depth)
+        boxCache.key = key
+        boxCache.box = box
+        return box
     }
 
     public func renderDecoration(at origin: CGPoint, options: FormulaKit.Options) -> MathPath {

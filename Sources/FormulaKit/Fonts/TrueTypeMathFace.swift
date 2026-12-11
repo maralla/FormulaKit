@@ -25,6 +25,26 @@ public final class TrueTypeMathFace: MathFontBackend, @unchecked Sendable {
         return path.boundingBoxOfPath.height / unitsPerEm
     }()
 
+    private struct PathCacheKey: Hashable {
+        let glyph: UInt16
+        let scaleBits: UInt64
+    }
+
+    private struct MetricsCacheKey: Hashable {
+        let glyph: UInt16
+        let fontSizeBits: UInt64
+        let inkSlackBits: UInt64
+        let isCaligraphicCapital: Bool
+        let isItalicSlot: Bool
+    }
+
+    private var pathCache: [PathCacheKey: MathPath] = [:]
+    private let pathCacheLock = NSLock()
+    private let pathCacheLimit = 4096
+    private var metricsCache: [MetricsCacheKey: MathGlyphMetrics] = [:]
+    private let metricsCacheLock = NSLock()
+    private let metricsCacheLimit = 8192
+
     private static let stdNames: [Int: String] = [
         11: "parenleft", 12: "parenright", 18: "slash", 61: "bracketleft",
         62: "backslash", 63: "bracketright", 94: "braceleft", 95: "bar", 96: "braceright",
@@ -135,6 +155,26 @@ public final class TrueTypeMathFace: MathFontBackend, @unchecked Sendable {
     public func buildPath(for glyph: UInt16, scale: CGFloat, depth: Int = 0) -> MathPath? {
         let g = Int(glyph)
         guard depth < 8, g >= 0 && g < numGlyphs else { return nil }
+        let cacheKey = PathCacheKey(
+            glyph: glyph,
+            scaleBits: Double(scale).bitPattern
+        )
+        pathCacheLock.lock()
+        if let cached = pathCache[cacheKey] {
+            pathCacheLock.unlock()
+            return cached
+        }
+        pathCacheLock.unlock()
+
+        func cache(_ path: MathPath) -> MathPath {
+            pathCacheLock.lock()
+            if pathCache.count < pathCacheLimit {
+                pathCache[cacheKey] = path
+            }
+            pathCacheLock.unlock()
+            return path
+        }
+
         func u16(_ o: Int) -> UInt16 { (UInt16(data[o]) << 8) | UInt16(data[o + 1]) }
         func s16(_ o: Int) -> Int16 { Int16(bitPattern: u16(o)) }
         func u32(_ o: Int) -> Int {
@@ -143,7 +183,7 @@ public final class TrueTypeMathFace: MathFontBackend, @unchecked Sendable {
         let off0 = indexToLocFormat == 0 ? Int(u16(locaOffset + g * 2)) * 2 : u32(locaOffset + g * 4)
         let off1 =
             indexToLocFormat == 0 ? Int(u16(locaOffset + g * 2 + 2)) * 2 : u32(locaOffset + g * 4 + 4)
-        guard off1 - off0 >= 10 && off1 <= glyfLength else { return MathPath() }
+        guard off1 - off0 >= 10 && off1 <= glyfLength else { return cache(MathPath()) }
         let gOff = glyfOffset + off0
         let gLen = off1 - off0
         let nContours = Int(s16(gOff))
@@ -228,9 +268,9 @@ public final class TrueTypeMathFace: MathFontBackend, @unchecked Sendable {
                 }
                 more = (flags & 0x0020) != 0
             }
-            return path
+            return cache(path)
         }
-        if nContours <= 0 { return MathPath() }
+        if nContours <= 0 { return cache(MathPath()) }
 
         let endPts = (0..<nContours).map { Int(u16(gOff + 10 + $0 * 2)) }
         let nPts = (endPts.last ?? -1) + 1
@@ -321,7 +361,7 @@ public final class TrueTypeMathFace: MathFontBackend, @unchecked Sendable {
             }
             start = end + 1
         }
-        return path
+        return cache(path)
     }
 
     private func transformed(
@@ -390,6 +430,20 @@ public final class TrueTypeMathFace: MathFontBackend, @unchecked Sendable {
             gid = nil
         }
         guard let g = gid, Int(g) < advances.count else { return nil }
+        let metricsKey = MetricsCacheKey(
+            glyph: g,
+            fontSizeBits: Double(fontSize).bitPattern,
+            inkSlackBits: Double(inkSlackPt).bitPattern,
+            isCaligraphicCapital: isCaligraphicCapital,
+            isItalicSlot: isItalicSlot
+        )
+        metricsCacheLock.lock()
+        if let cached = metricsCache[metricsKey] {
+            metricsCacheLock.unlock()
+            return cached
+        }
+        metricsCacheLock.unlock()
+
         let scale = fontSize / unitsPerEm
         let adv = CGFloat(advances[Int(g)]) * scale
         let bbox = buildPath(for: g, scale: scale)?.boundingBoxOfPath ?? .zero
@@ -397,11 +451,17 @@ public final class TrueTypeMathFace: MathFontBackend, @unchecked Sendable {
         let inkRight =
             max(isCaligraphicCapital ? 0 : bbox.maxX, adv + italicSlack)
             + (isCaligraphicCapital ? inkSlackPt : 0)
-        return MathGlyphMetrics(
+        let metrics = MathGlyphMetrics(
             advanceWidth: adv,
             boundingBox: bbox,
             inkRight: inkRight,
             leftHang: max(0, -bbox.minX)
         )
+        metricsCacheLock.lock()
+        if metricsCache.count < metricsCacheLimit {
+            metricsCache[metricsKey] = metrics
+        }
+        metricsCacheLock.unlock()
+        return metrics
     }
 }

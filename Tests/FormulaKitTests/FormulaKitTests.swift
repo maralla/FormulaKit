@@ -179,6 +179,7 @@ final class FormulaKitTests: XCTestCase {
     #if os(macOS)
     /// Raster: no shared ink between `h` and `(` in the slice just left of the `(` origin (too-strong negative mop kern caused overlap).
     func testRasterTanhOpenParenInkSeparation() throws {
+        try TestFonts.installSTIX()
         let fontSize: CGFloat = 16
         let options = FormulaKit.Options(style: .display, fontSize: fontSize)
         let layout = try FormulaKit.render(#"\tanh(z)"#, options: options)
