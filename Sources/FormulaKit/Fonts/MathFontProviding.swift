@@ -14,12 +14,22 @@ public struct MathGlyphMetrics: Sendable, Equatable {
     public let boundingBox: CGRect
     public let inkRight: CGFloat
     public let leftHang: CGFloat
+    /// OpenType MATH italic correction when the font supplies one; otherwise
+    /// the ink overhang beyond the advance.
+    public let italicCorrection: CGFloat
 
-    public init(advanceWidth: CGFloat, boundingBox: CGRect, inkRight: CGFloat, leftHang: CGFloat = 0) {
+    public init(
+        advanceWidth: CGFloat,
+        boundingBox: CGRect,
+        inkRight: CGFloat,
+        leftHang: CGFloat = 0,
+        italicCorrection: CGFloat? = nil
+    ) {
         self.advanceWidth = advanceWidth
         self.boundingBox = boundingBox
         self.inkRight = inkRight
         self.leftHang = leftHang
+        self.italicCorrection = italicCorrection ?? max(0, inkRight - advanceWidth)
     }
 }
 
@@ -102,6 +112,9 @@ public protocol MathFontProviding: Sendable {
     var identifier: MathFontIdentifier { get }
     var layout: MathFontLayoutTuning { get }
     var delimiterSizing: DelimiterSizing { get }
+    /// Font-specific math metrics. Providers backed by a concrete font should
+    /// derive these from that font's OpenType MATH table and outlines.
+    var metrics: FontMetrics.MetricsSet { get }
 
     /// Resolves the PostScript font name for a logical font slot and character.
     func resolvedPostScriptFontName(
@@ -191,6 +204,8 @@ public struct MathFontHorizontalBraceLayout: Sendable, Equatable {
 // MARK: - Default hooks
 
 extension MathFontProviding {
+    public var metrics: FontMetrics.MetricsSet { FontMetrics.textstyle }
+
     public func mathcalMappedLetter(_: Character) -> String? { nil }
     public func isCaligraphicScriptCapital(character _: String, logicalFontName _: String) -> Bool { false }
     public func mathbbMappedLetter(_: Character) -> String? { nil }

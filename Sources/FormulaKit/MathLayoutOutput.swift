@@ -140,6 +140,9 @@ public struct FontMetrics {
         public let sqrtRuleThickness: CGFloat
         public let ptPerEm: CGFloat
         public let doubleRuleSep: CGFloat
+        /// Font-specific script and scriptscript size ratios.
+        public let scriptScale: CGFloat
+        public let scriptScriptScale: CGFloat
 
         public var cssEmPerMu: CGFloat { quad / 18.0 }
     }
@@ -176,7 +179,9 @@ public struct FontMetrics {
         bigOpSpacing5: 0.1,
         sqrtRuleThickness: 0.04,
         ptPerEm: 10.0,
-        doubleRuleSep: 0.2
+        doubleRuleSep: 0.2,
+        scriptScale: 0.7,
+        scriptScriptScale: 0.5
     )
 
     /// Metrics for scriptstyle (sizeIndex 1)
@@ -211,7 +216,9 @@ public struct FontMetrics {
         bigOpSpacing5: 0.143,
         sqrtRuleThickness: 0.04,
         ptPerEm: 10.0,
-        doubleRuleSep: 0.2
+        doubleRuleSep: 0.2,
+        scriptScale: 0.7,
+        scriptScriptScale: 0.5
     )
 
     /// Metrics for scriptscriptstyle (sizeIndex 2)
@@ -246,7 +253,9 @@ public struct FontMetrics {
         bigOpSpacing5: 0.143,
         sqrtRuleThickness: 0.04,
         ptPerEm: 10.0,
-        doubleRuleSep: 0.2
+        doubleRuleSep: 0.2,
+        scriptScale: 0.7,
+        scriptScriptScale: 0.5
     )
 
     /// Get appropriate font metrics for a given size.
@@ -261,7 +270,64 @@ public struct FontMetrics {
     }
 
     public static func getMetrics(for options: FormulaKit.Options) -> MetricsSet {
-        getMetrics(for: options.fontSize)
+        options.resolvedMathFont.metrics
+    }
+}
+
+extension FontMetrics {
+    /// Builds a metric set from a font's own OpenType MATH constants and
+    /// measured x-height. Values in the MATH table are font design units;
+    /// `xHeight` is already in em units.
+    public static func metrics(
+        math: OpenTypeMathConstants?,
+        unitsPerEm: CGFloat,
+        xHeight: CGFloat
+    ) -> MetricsSet {
+        guard let math, unitsPerEm > 0 else {
+            return textstyle
+        }
+        func em(_ name: String) -> CGFloat {
+            CGFloat(math[name]) / unitsPerEm
+        }
+        func ratio(_ name: String, fallback: CGFloat) -> CGFloat {
+            let raw = math[name]
+            return raw > 0 ? CGFloat(raw) / 100 : fallback
+        }
+        return MetricsSet(
+            slant: 0.25,
+            space: 0,
+            stretch: 0,
+            shrink: 0,
+            xHeight: xHeight,
+            quad: 1,
+            extraSpace: 0,
+            num1: em("FractionNumeratorShiftUp"),
+            num2: em("FractionNumeratorDisplayStyleShiftUp"),
+            num3: 0,
+            denom1: em("FractionDenominatorShiftDown"),
+            denom2: em("FractionDenominatorDisplayStyleShiftDown"),
+            sup1: em("SuperscriptShiftUp"),
+            sup2: em("SuperscriptShiftUp"),
+            sup3: em("SuperscriptShiftUpCramped"),
+            sub1: em("SubscriptShiftDown"),
+            sub2: em("SubscriptShiftDown"),
+            supDrop: em("SuperscriptBaselineDropMax"),
+            subDrop: em("SubscriptBaselineDropMin"),
+            delim1: em("DelimitedSubFormulaMinHeight"),
+            delim2: em("DisplayOperatorMinHeight"),
+            axisHeight: em("AxisHeight"),
+            defaultRuleThickness: em("FractionRuleThickness"),
+            bigOpSpacing1: em("UpperLimitGapMin"),
+            bigOpSpacing2: em("LowerLimitGapMin"),
+            bigOpSpacing3: em("UpperLimitBaselineRiseMin"),
+            bigOpSpacing4: em("LowerLimitBaselineDropMin"),
+            bigOpSpacing5: em("SpaceAfterScript"),
+            sqrtRuleThickness: em("RadicalRuleThickness"),
+            ptPerEm: 10,
+            doubleRuleSep: 0.2,
+            scriptScale: ratio("ScriptPercentScaleDown", fallback: 0.7),
+            scriptScriptScale: ratio("ScriptScriptPercentScaleDown", fallback: 0.55)
+        )
     }
 }
 

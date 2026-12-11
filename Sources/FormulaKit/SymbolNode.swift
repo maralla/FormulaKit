@@ -99,13 +99,14 @@ public struct SymbolNode: LayoutNode {
             fontSize: fontSize,
             type: type,
             character: character,
-            glyphBounds: bounds
+            glyphBounds: bounds,
+            metrics: options.resolvedMathFont.metrics
         )
 
         let height = max(0, bounds.maxY + yOffset)
         let depth = max(0, -(bounds.minY + yOffset))
 
-        var italicCorrection = max(0, glyphData.inkRight - glyphData.advanceWidth)
+        var italicCorrection = glyphData.italicCorrection
         if options.resolvedMathFont.isCaligraphicScriptCapital(character: character, logicalFontName: fontName) {
             italicCorrection = max(italicCorrection, Self.caligraphicCapitalDelimiterKernPt(fontSize, options: options))
         }
@@ -214,10 +215,10 @@ public struct SymbolNode: LayoutNode {
         fontSize: CGFloat,
         type: AtomType,
         character: String,
-        glyphBounds: CGRect
+        glyphBounds: CGRect,
+        metrics: FontMetrics.MetricsSet
     ) -> CGFloat {
-        let fm = FontMetrics.getMetrics(for: fontSize)
-        let axis = fm.axisHeight * fontSize
+        let axis = metrics.axisHeight * fontSize
         guard type == .mbin || type == .mrel || type == .mop else { return 0 }
         if type == .mop, let sc = character.unicodeScalars.first, sc.value <= 0x007E {
             return 0
@@ -280,7 +281,8 @@ public struct SymbolNode: LayoutNode {
             fontSize: fontSize,
             type: type,
             character: character,
-            glyphBounds: glyphBounds
+            glyphBounds: glyphBounds,
+            metrics: options.resolvedMathFont.metrics
         )
         let baseline = CGPoint(x: origin.x, y: origin.y + yOffset)
         return [

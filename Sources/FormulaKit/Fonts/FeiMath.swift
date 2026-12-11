@@ -254,6 +254,15 @@ public struct FeiMathFontProvider: MathFontProviding {
     public let identifier = MathFontIdentifier.feiMath
     public var layout: MathFontLayoutTuning { FeiMath.layoutTuning }
     public var delimiterSizing: DelimiterSizing { FeiMath.delimiterSizing }
+    public var metrics: FontMetrics.MetricsSet {
+        guard let face = MathFont.backend as? TrueTypeMathFace else {
+            return FontMetrics.textstyle
+        }
+        // STIX has its own provider and metrics; never borrow them for Fei.
+        return face.postScriptName.lowercased().contains("stix")
+            ? FontMetrics.textstyle
+            : face.fontMetrics
+    }
     public var primaryMathPostScriptName: String { FeiMath.primaryMathPostScriptName }
     public var supplementalFontsDirectoryHint: String { FeiMath.supplementalFontsDirectoryHint }
 

@@ -27,8 +27,10 @@ final class IntegralSubscriptTuckTests: XCTestCase {
         XCTAssertNotNil(y)
         // Tuck target: display advance (1.032em) - 0.4445em = 0.5875em = 16.45pt.
         XCTAssertEqual(y!.baselineOrigin.x, 16.45, accuracy: 0.3, "subscript must nest under the slant")
-        // Foot placement: below the sign's ink bottom (-0.917em -> sub around -0.96em).
-        XCTAssertEqual(y!.baselineOrigin.y, -26.82, accuracy: 0.3)
+        // Foot placement from STIX's own MATH metrics: SubscriptShiftDown
+        // (0.210em) and x-height (0.473em), not the old Computer Modern
+        // constants (0.150em / 0.431em).
+        XCTAssertEqual(y!.baselineOrigin.y, -28.756, accuracy: 0.3)
     }
 
     func testBothScriptsTuckTheSubscript() throws {

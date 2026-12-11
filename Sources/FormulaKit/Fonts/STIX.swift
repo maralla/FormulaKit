@@ -12,7 +12,7 @@ enum STIX {
     // MARK: - Layout tuning
 
     enum Layout {
-        static let subscriptExtraGapEm: CGFloat = 0.06
+        static let subscriptExtraGapEm: CGFloat = 0.040
         static let scriptItalicCorrectionCapEm: CGFloat = 0.2
         static let mopRoundOpenParenHangShaveMu: CGFloat = 3.25
         static let caligraphicCapitalDelimiterKernEm: CGFloat = 0.32
@@ -278,6 +278,16 @@ public struct STIXMathFontProvider: MathFontProviding {
     }
 
     public var delimiterSizing: DelimiterSizing { STIX.Layout.delimiterSizing }
+    public var metrics: FontMetrics.MetricsSet {
+        guard let face = MathFont.backend as? TrueTypeMathFace else {
+            return FontMetrics.textstyle
+        }
+        // A Fei face has its own provider and metrics; never borrow them for
+        // STIX. Unknown STIX-compatible faces still use their own metrics.
+        return face.postScriptName.lowercased().contains("fei")
+            ? FontMetrics.textstyle
+            : face.fontMetrics
+    }
     public var primaryMathPostScriptName: String { STIX.primaryMathPostScriptName }
     public var supplementalFontsDirectoryHint: String { STIX.supplementalFontsDirectoryHint }
 

@@ -144,15 +144,14 @@ public struct FormulaKit {
             var newOptions = self
             newOptions.style = newStyle
 
-            // Adjust font size based on style change
-            // sizeIndex 0: display (1.0)
-            // sizeIndex 1: text (1.0)
-            // sizeIndex 2: script (0.7)
-            // sizeIndex 3: scriptscript (0.5)
+            // Adjust font size based on style change. Script ratios are
+            // font-specific: STIX uses 70%/55%, not a generic 70%/50%.
             let oldSize = self.style.sizeIndex
             let newSize = newStyle.sizeIndex
-
-            let multipliers = [1.0, 1.0, 0.7, 0.5]
+            let fontMetrics = resolvedMathFont.metrics
+            let multipliers = [
+                1.0, 1.0, fontMetrics.scriptScale, fontMetrics.scriptScriptScale,
+            ]
             newOptions.fontSize = (self.fontSize / multipliers[oldSize]) * multipliers[newSize]
 
             return newOptions

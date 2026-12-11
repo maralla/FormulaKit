@@ -953,7 +953,7 @@ public struct Renderer {
             openTypeMathGlyphName: pickedOTGlyph
         )
         let accentBox = accent.getBox(options: options)
-        let metrics = FontMetrics.getMetrics(for: options.fontSize)
+        let metrics = FontMetrics.getMetrics(for: options)
         let clearance = min(baseBox.height, metrics.xHeight * options.fontSize)
         let shift = (baseBox.width - accentBox.width) / 2
         let centeredAccent = HorizontalBox(children: [SpaceNode(width: shift), accent])
@@ -1025,7 +1025,7 @@ public struct Renderer {
         )
         let innerBox = innerRow.getBox(options: options)
 
-        let metrics = FontMetrics.getMetrics(for: options.fontSize)
+        let metrics = FontMetrics.getMetrics(for: options)
         let axisHeight = metrics.axisHeight * options.fontSize
 
         let heightAboveAxis = innerBox.height - axisHeight
@@ -1156,7 +1156,7 @@ public struct Renderer {
             maxCols = specColChars.count
         }
         if maxCols == 0 {
-            let metrics = FontMetrics.getMetrics(for: options.fontSize)
+            let metrics = FontMetrics.getMetrics(for: options)
             let ruleT = metrics.defaultRuleThickness * options.fontSize
             var elements: [VerticalBox.Element] = []
             var y: CGFloat = 0
@@ -1189,7 +1189,7 @@ public struct Renderer {
         var colWidths = [CGFloat](repeating: 0, count: maxCols)
         var rowHeights = [CGFloat](repeating: 0, count: grid.count)
         var rowDepths = [CGFloat](repeating: 0, count: grid.count)
-        let metrics0 = FontMetrics.getMetrics(for: cellOptions.fontSize)
+        let metrics0 = FontMetrics.getMetrics(for: cellOptions)
         let pt = 1.0 / metrics0.ptPerEm
         let arraycolsep = (envStem == "smallmatrix" ? 2.5 : 5.0) * pt * cellOptions.fontSize
         let arrayskip =
@@ -1252,7 +1252,7 @@ public struct Renderer {
                 totalHeight = baselineY + h + (r > 0 ? rowGap : 0)
             }
         }
-        let metrics = FontMetrics.getMetrics(for: options.fontSize)
+        let metrics = FontMetrics.getMetrics(for: options)
         let axisHeight = metrics.axisHeight * options.fontSize
         let centeredRows = tableRows.map {
             VerticalBox.Element(node: $0.node, shift: $0.shift - totalHeight / 2 + axisHeight)
@@ -1351,7 +1351,7 @@ public struct Renderer {
             var elements: [VerticalBox.Element] = [
                 VerticalBox.Element(node: hPadCenter(base, baseBox.width), shift: 0)
             ]
-            let metrics = FontMetrics.getMetrics(for: options.fontSize)
+            let metrics = FontMetrics.getMetrics(for: options)
             if let supm = supm, let supOpts = supOptions {
                 let supBox = supm.getBox(options: supOpts)
                 let shift =
@@ -1387,18 +1387,18 @@ public struct Renderer {
             return VerticalBox(elements: elements, position: .individualShift, type: isHorizBrace ? .mord : .mop)
         }
 
-        let metrics = FontMetrics.getMetrics(for: options.fontSize); var supShift: CGFloat = 0, subShift: CGFloat = 0;
+        let metrics = FontMetrics.getMetrics(for: options); var supShift: CGFloat = 0, subShift: CGFloat = 0;
         let isChar =
             (node.children[0].type == .symbol || node.children[0].type == .number)
             && !isIntegral
             && base.type != .mop
         if let _ = supm, let opts = supOptions {
             if !isChar {
-                supShift = baseBox.height - FontMetrics.getMetrics(for: opts.fontSize).supDrop * opts.fontSize
+                supShift = baseBox.height - FontMetrics.getMetrics(for: opts).supDrop * opts.fontSize
             }
         }
         if let _ = subm, let opts = subOptions {
-            if !isChar { subShift = baseBox.depth + FontMetrics.getMetrics(for: opts.fontSize).subDrop * opts.fontSize }
+            if !isChar { subShift = baseBox.depth + FontMetrics.getMetrics(for: opts).subDrop * opts.fontSize }
         }
         var minSup: CGFloat;
         if options.style == .display {
@@ -1520,7 +1520,7 @@ public struct Renderer {
         let numerator = buildLayoutNode(node.children[0], options: numOpts),
             denominator = buildLayoutNode(node.children[1], options: denOpts),
             numBox = numerator.getBox(options: numOpts), denBox = denominator.getBox(options: denOpts),
-            metrics = FontMetrics.getMetrics(for: effectiveOptions.fontSize),
+            metrics = FontMetrics.getMetrics(for: effectiveOptions),
             hasRule = node.value != "atop",
             rule = (hasRule ? fontLayout.fractionRuleThicknessEm : 0) * effectiveOptions.fontSize,
             gapClear = fontLayout.fractionRuleThicknessEm * effectiveOptions.fontSize,
@@ -1641,7 +1641,7 @@ public struct Renderer {
                 options.style == .display
                 ? options.withStyle(.textCramped) : options.withStyle(options.style.cramped()),
             content = buildLayoutNode(node.children.last!, options: innerOpts),
-            contentBox = content.getBox(options: innerOpts), metrics = FontMetrics.getMetrics(for: options.fontSize),
+            contentBox = content.getBox(options: innerOpts), metrics = FontMetrics.getMetrics(for: options),
             rule = fontLayout.radicalRuleThicknessEm * options.fontSize,
             theta = rule
         var phi = theta

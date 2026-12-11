@@ -2,7 +2,7 @@ import Foundation
 
 public final class TrueTypeMathFace: MathFontBackend, @unchecked Sendable {
     let data: Data
-    let postScriptName: String
+    public let postScriptName: String
     public let unitsPerEm: CGFloat
     let indexToLocFormat: Int16
     let numGlyphs: Int
@@ -12,18 +12,17 @@ public final class TrueTypeMathFace: MathFontBackend, @unchecked Sendable {
     public let advances: [UInt16]
     public let cmap: [UInt32: UInt16]
     public let nameToGlyph: [String: UInt16]
+    public let mathConstants: OpenTypeMathConstants?
+    public let mathGlyphInfo: OpenTypeMathGlyphInfo?
+    public let os2XHeightPerEm: CGFloat?
 
-    /// x-height in font units, derived from the `x` glyph's outline. Used by
-    /// hosts that need to match math and prose optical sizes.
-    public private(set) lazy var xHeightPerEm: CGFloat = {
-        guard let glyph = cmap[UInt32(UnicodeScalar("x").value)],
-            let path = buildPath(for: glyph, scale: 1),
-            path.boundingBoxOfPath.height > 0
-        else {
-            return 0.5
-        }
-        return path.boundingBoxOfPath.height / unitsPerEm
-    }()
+    /// x-height measured from the font's own `x` outline, in em units.
+    public let xHeightPerEm: CGFloat
+
+    /// Font-specific math metrics derived from this face's OpenType MATH
+    /// table and glyph outlines. STIX and FeiMath therefore do not share
+    /// Computer Modern/TeX constants.
+    public let fontMetrics: FontMetrics.MetricsSet
 
     private struct PathCacheKey: Hashable {
         let glyph: UInt16
@@ -53,7 +52,6 @@ public final class TrueTypeMathFace: MathFontBackend, @unchecked Sendable {
     public init(path: String) throws {
         let data = try Data(contentsOf: URL(fileURLWithPath: path))
         self.data = data
-        self.postScriptName = "STIXTwoMath-Regular"
 
         func u16(_ o: Int) -> UInt16 {
             o + 2 <= data.count ? (UInt16(data[o]) << 8) | UInt16(data[o + 1]) : 0
@@ -80,13 +78,19 @@ public final class TrueTypeMathFace: MathFontBackend, @unchecked Sendable {
         let loca = tables["loca"]!
         let glyf = tables["glyf"]!
 
-        self.unitsPerEm = CGFloat(max(1, u16(head.offset + 18)))
-        self.indexToLocFormat = s16(head.offset + 50)
-        self.numGlyphs = Int(u16(maxp.offset + 4))
+        let upm = Double(max(1, u16(head.offset + 18)))
+        let indexToLocFormat = s16(head.offset + 50)
+        let numGlyphs = Int(u16(maxp.offset + 4))
         let numHMetrics = Int(u16(hhea.offset + 34))
-        self.locaOffset = loca.offset
-        self.glyfOffset = glyf.offset
-        self.glyfLength = glyf.length
+        let locaOffset = loca.offset
+        let glyfOffset = glyf.offset
+        let glyfLength = glyf.length
+        self.unitsPerEm = CGFloat(upm)
+        self.indexToLocFormat = indexToLocFormat
+        self.numGlyphs = numGlyphs
+        self.locaOffset = locaOffset
+        self.glyfOffset = glyfOffset
+        self.glyfLength = glyfLength
 
         var advs = [UInt16](repeating: 0, count: numGlyphs)
         var lastAdv: UInt16 = 0
@@ -150,6 +154,126 @@ public final class TrueTypeMathFace: MathFontBackend, @unchecked Sendable {
             }
         }
         self.nameToGlyph = gNames
+        self.postScriptName = Self.parsePostScriptName(data: data, tables: tables)
+            ?? "TrueTypeMathFace"
+        let mathConstants = tables["MATH"].flatMap {
+            OpenTypeMathConstants(data: data, tableOffset: $0.offset)
+        }
+        let mathGlyphInfo = tables["MATH"].flatMap {
+            OpenTypeMathGlyphInfo(data: data, tableOffset: $0.offset)
+        }
+        self.mathConstants = mathConstants
+        self.mathGlyphInfo = mathGlyphInfo
+
+        let os2XHeight: Double?
+        if let os2 = tables["OS/2"], os2.length >= 90 {
+            let raw = Int(Int16(bitPattern: UInt16(u16(os2.offset + 86))))
+            os2XHeight = raw > 0 ? Double(raw) : nil
+        } else {
+            os2XHeight = nil
+        }
+        self.os2XHeightPerEm = os2XHeight.map { CGFloat($0 / upm) }
+
+        // The glyph header carries the same ink bounds as the outline, and
+        // avoids initializing the path cache while the face is being built.
+        var measuredXHeight = os2XHeight ?? (upm * 0.5)
+        func glyphOffset(_ index: Int) -> Int? {
+            if indexToLocFormat == 0 {
+                let off = index * 2
+                guard off >= 0, off + 2 <= loca.length else { return nil }
+                return Int(u16(locaOffset + off)) * 2
+            }
+            let off = index * 4
+            guard off >= 0, off + 4 <= loca.length else { return nil }
+            return Int(u32(locaOffset + off))
+        }
+        if let xGlyph = cmapDict[0x78],
+            Int(xGlyph) < numGlyphs,
+            let start = glyphOffset(Int(xGlyph)),
+            let end = glyphOffset(Int(xGlyph) + 1),
+            end > start,
+            start >= 0,
+            end <= glyfLength,
+            glyfOffset + start + 10 <= data.count
+        {
+            let yMin = Double(s16(glyfOffset + start + 4))
+            let yMax = Double(s16(glyfOffset + start + 8))
+            if yMax > yMin {
+                measuredXHeight = yMax - yMin
+            }
+        }
+        let xHeightPerEm = CGFloat(measuredXHeight / upm)
+        self.xHeightPerEm = xHeightPerEm
+        self.fontMetrics = FontMetrics.metrics(
+            math: mathConstants,
+            unitsPerEm: CGFloat(upm),
+            xHeight: xHeightPerEm
+        )
+    }
+
+    private static func parsePostScriptName(
+        data: Data,
+        tables: [String: (offset: Int, length: Int)]
+    ) -> String? {
+        guard let name = tables["name"] else { return nil }
+        func u16(_ offset: Int) -> Int {
+            guard offset >= 0, offset + 2 <= data.count else { return 0 }
+            return (Int(data[offset]) << 8) | Int(data[offset + 1])
+        }
+        let count = u16(name.offset + 2)
+        let strings = name.offset + u16(name.offset + 4)
+        var best: (score: Int, value: String)?
+        for i in 0..<count {
+            let record = name.offset + 6 + i * 12
+            guard record + 12 <= data.count else { break }
+            let platform = u16(record)
+            let encoding = u16(record + 2)
+            let language = u16(record + 4)
+            let nameID = u16(record + 6)
+            let length = u16(record + 8)
+            let offset = u16(record + 10)
+            guard nameID == 6 else { continue }
+            let start = strings + offset
+            guard start >= 0, start + length <= data.count else { continue }
+            let bytes = data[start..<(start + length)]
+            let decoded: String?
+            if platform == 0 || platform == 3 {
+                decoded = String(bytes: bytes, encoding: .utf16BigEndian)
+            } else {
+                decoded = String(bytes: bytes, encoding: .macOSRoman)
+                    ?? String(bytes: bytes, encoding: .ascii)
+            }
+            guard let value = decoded, !value.isEmpty else { continue }
+            let score: Int
+            if platform == 3 && encoding == 1 && language == 0x0409 {
+                score = 4
+            } else if platform == 3 {
+                score = 3
+            } else if platform == 0 {
+                score = 2
+            } else {
+                score = 1
+            }
+            if best == nil || score > best!.score {
+                best = (score, value)
+            }
+        }
+        return best?.value
+    }
+
+    private func readU16(_ offset: Int) -> Int {
+        (Int(data[offset]) << 8) | Int(data[offset + 1])
+    }
+
+    private func readS16(_ offset: Int) -> Int {
+        Int(Int16(bitPattern: UInt16(readU16(offset))))
+    }
+
+    private func readU32(_ offset: Int) -> Int {
+        (Int(data[offset]) << 24)
+            | (Int(data[offset + 1]) << 16)
+            | (Int(data[offset + 2]) << 8)
+            | Int(data[offset + 3])
     }
 
     public func buildPath(for glyph: UInt16, scale: CGFloat, depth: Int = 0) -> MathPath? {
@@ -188,89 +312,9 @@ public final class TrueTypeMathFace: MathFontBackend, @unchecked Sendable {
         let gLen = off1 - off0
         let nContours = Int(s16(gOff))
         if nContours < 0 {
-            // Composite glyph: replay each component outline, applying its
-            // offset (and optional transform). Many punctuation/math glyphs
-            // (for example U+2026 ellipsis) are stored this way; returning
-            // an empty path here made them vanish while still reserving
-            // their advance width.
-            var pos = gOff + 10
-            let end = gOff + gLen
-            var path = MathPath()
-            func f2dot14(_ offset: Int) -> CGFloat {
-                CGFloat(Int16(bitPattern: u16(offset))) / 16384.0
-            }
-            var more = true
-            while more && pos + 4 <= end {
-                let flags = Int(u16(pos))
-                let componentGlyph = Int(u16(pos + 2))
-                pos += 4
-                var arg1: Int
-                var arg2: Int
-                if (flags & 0x0001) != 0 {
-                    guard pos + 4 <= end else { break }
-                    arg1 = Int(Int16(bitPattern: u16(pos)))
-                    arg2 = Int(Int16(bitPattern: u16(pos + 2)))
-                    pos += 4
-                } else {
-                    guard pos + 2 <= end else { break }
-                    arg1 = Int(Int8(bitPattern: data[pos]))
-                    arg2 = Int(Int8(bitPattern: data[pos + 1]))
-                    pos += 2
-                }
-                var a: CGFloat = 1
-                var b: CGFloat = 0
-                var c: CGFloat = 0
-                var d: CGFloat = 1
-                if (flags & 0x0008) != 0 {
-                    guard pos + 2 <= end else { break }
-                    let scaleValue = f2dot14(pos)
-                    pos += 2
-                    a = scaleValue
-                    d = scaleValue
-                } else if (flags & 0x0040) != 0 {
-                    guard pos + 4 <= end else { break }
-                    a = f2dot14(pos)
-                    d = f2dot14(pos + 2)
-                    pos += 4
-                } else if (flags & 0x0080) != 0 {
-                    guard pos + 8 <= end else { break }
-                    a = f2dot14(pos)
-                    b = f2dot14(pos + 2)
-                    c = f2dot14(pos + 4)
-                    d = f2dot14(pos + 6)
-                    pos += 8
-                }
-                guard componentGlyph >= 0, componentGlyph < numGlyphs else { break }
-                if let component = buildPath(
-                    for: UInt16(componentGlyph),
-                    scale: scale,
-                    depth: depth + 1
-                ) {
-                    var dx = CGFloat(arg1) * scale
-                    var dy = CGFloat(arg2) * scale
-                    if (flags & 0x0800) != 0 {
-                        let tx = a * dx + b * dy
-                        let ty = c * dx + d * dy
-                        dx = tx
-                        dy = ty
-                    }
-                    path.addPath(
-                        transformed(
-                            component,
-                            a: a,
-                            b: b,
-                            c: c,
-                            d: d,
-                            dx: dx,
-                            dy: dy
-                        )
-                    )
-                }
-                more = (flags & 0x0020) != 0
-            }
-            return cache(path)
+            return cache(compositePath(gOff: gOff, gLen: gLen, scale: scale, depth: depth))
         }
-        if nContours <= 0 { return cache(MathPath()) }
+        if nContours == 0 { return cache(MathPath()) }
 
         let endPts = (0..<nContours).map { Int(u16(gOff + 10 + $0 * 2)) }
         let nPts = (endPts.last ?? -1) + 1
@@ -364,31 +408,124 @@ public final class TrueTypeMathFace: MathFontBackend, @unchecked Sendable {
         return cache(path)
     }
 
-    private func transformed(
-        _ path: MathPath,
-        a: CGFloat,
-        b: CGFloat,
-        c: CGFloat,
-        d: CGFloat,
-        dx: CGFloat,
-        dy: CGFloat
+    /// Expands a TrueType composite glyph (numberOfContours < 0) into the
+    /// same flattened path representation as a simple glyph. STIX uses
+    /// composites for punctuation and accented letters (`:`, `…`, `ä`, …);
+    /// treating them as empty is why those symbols lost pieces.
+    private func compositePath(
+        gOff: Int,
+        gLen: Int,
+        scale: CGFloat,
+        depth: Int
     ) -> MathPath {
         var result = MathPath()
-        result.elements.reserveCapacity(path.elements.count)
-        func point(_ p: CGPoint) -> CGPoint {
-            CGPoint(x: a * p.x + b * p.y + dx, y: c * p.x + d * p.y + dy)
-        }
-        for element in path.elements {
-            switch element {
-            case .moveTo(let p):
-                result.move(to: point(p))
-            case .lineTo(let p):
-                result.addLine(to: point(p))
-            case .quadTo(let control, let p):
-                result.addQuadCurve(to: point(p), control: point(control))
-            case .closeSubpath:
-                result.closeSubpath()
+        var pos = gOff + 10
+        let end = gOff + gLen
+        var more = true
+        while more {
+            guard pos + 4 <= end else { break }
+            let flags = readU16(pos)
+            let component = readU16(pos + 2)
+            pos += 4
+
+            var arg1 = 0
+            var arg2 = 0
+            let argsAreXY = flags & 0x0002 != 0
+            if flags & 0x0001 != 0 {
+                guard pos + 4 <= end else { break }
+                if argsAreXY {
+                    arg1 = readS16(pos)
+                    arg2 = readS16(pos + 2)
+                } else {
+                    arg1 = readU16(pos)
+                    arg2 = readU16(pos + 2)
+                }
+                pos += 4
+            } else {
+                guard pos + 2 <= end else { break }
+                if argsAreXY {
+                    arg1 = Int(Int8(bitPattern: data[pos]))
+                    arg2 = Int(Int8(bitPattern: data[pos + 1]))
+                } else {
+                    arg1 = Int(data[pos])
+                    arg2 = Int(data[pos + 1])
+                }
+                pos += 2
             }
+
+            var a: CGFloat = 1
+            var b: CGFloat = 0
+            var c: CGFloat = 0
+            var d: CGFloat = 1
+            if flags & 0x0008 != 0 {  // WE_HAVE_A_SCALE
+                guard pos + 2 <= end else { break }
+                let value = CGFloat(readS16(pos)) / 16384.0
+                a = value
+                d = value
+                pos += 2
+            } else if flags & 0x0040 != 0 {  // WE_HAVE_AN_X_AND_Y_SCALE
+                guard pos + 4 <= end else { break }
+                a = CGFloat(readS16(pos)) / 16384.0
+                d = CGFloat(readS16(pos + 2)) / 16384.0
+                pos += 4
+            } else if flags & 0x0080 != 0 {  // WE_HAVE_A_TWO_BY_TWO
+                guard pos + 8 <= end else { break }
+                a = CGFloat(readS16(pos)) / 16384.0
+                b = CGFloat(readS16(pos + 2)) / 16384.0
+                c = CGFloat(readS16(pos + 4)) / 16384.0
+                d = CGFloat(readS16(pos + 6)) / 16384.0
+                pos += 8
+            }
+
+            guard
+                let componentPath = buildPath(
+                    for: UInt16(component),
+                    scale: scale,
+                    depth: depth + 1
+                )
+            else {
+                more = flags & 0x0020 != 0
+                continue
+            }
+
+            var dx = CGFloat(arg1)
+            var dy = CGFloat(arg2)
+            if argsAreXY {
+                if flags & 0x0800 != 0 {  // SCALED_COMPONENT_OFFSET
+                    let scaledX = a * dx + c * dy
+                    let scaledY = b * dx + d * dy
+                    dx = scaledX
+                    dy = scaledY
+                }
+                dx *= scale
+                dy *= scale
+            } else {
+                // Point-index attachment is rare in the fonts we ship. Keep
+                // the component at the origin rather than dropping it; the
+                // common accented/punctuation composites use XY offsets.
+                dx = 0
+                dy = 0
+            }
+
+            for element in componentPath.elements {
+                func map(_ p: CGPoint) -> CGPoint {
+                    CGPoint(
+                        x: a * p.x + c * p.y + dx,
+                        y: b * p.x + d * p.y + dy
+                    )
+                }
+                switch element {
+                case .moveTo(let p):
+                    result.move(to: map(p))
+                case .lineTo(let p):
+                    result.addLine(to: map(p))
+                case .quadTo(let control, let p):
+                    result.addQuadCurve(to: map(p), control: map(control))
+                case .closeSubpath:
+                    result.closeSubpath()
+                }
+            }
+            more = flags & 0x0020 != 0
         }
         return result
     }
@@ -451,11 +588,15 @@ public final class TrueTypeMathFace: MathFontBackend, @unchecked Sendable {
         let inkRight =
             max(isCaligraphicCapital ? 0 : bbox.maxX, adv + italicSlack)
             + (isCaligraphicCapital ? inkSlackPt : 0)
+        let mathItalic = mathGlyphInfo?.italicCorrections[g].map {
+            CGFloat($0) * scale
+        }
         let metrics = MathGlyphMetrics(
             advanceWidth: adv,
             boundingBox: bbox,
             inkRight: inkRight,
-            leftHang: max(0, -bbox.minX)
+            leftHang: max(0, -bbox.minX),
+            italicCorrection: mathItalic
         )
         metricsCacheLock.lock()
         if metricsCache.count < metricsCacheLimit {
