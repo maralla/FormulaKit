@@ -103,6 +103,11 @@ public struct FormulaKit {
         /// Math font backend (must be registered via ``MathFont/register(_:)``). Defaults to ``MathFontIdentifier/stix``.
         public var mathFont: MathFontIdentifier
 
+        /// Keep numerator and denominator of a text-style fraction at text size
+        /// instead of dropping them to script size. Inline math benefits from
+        /// this for readability; display fractions already use text size.
+        public var inlineFractionsUseTextSize: Bool
+
         /// Default rendering options.
         public static let `default` = Options(
             throwOnError: false,
@@ -122,7 +127,8 @@ public struct FormulaKit {
             fontSize: CGFloat = 16.0,
             symbolRenderScratch: SymbolRenderScratch? = nil,
             autoStretchDelimiters: Bool = true,
-            mathFont: MathFontIdentifier = .stix
+            mathFont: MathFontIdentifier = .stix,
+            inlineFractionsUseTextSize: Bool = false
         ) {
             self.throwOnError = throwOnError
             self.errorColor = errorColor
@@ -131,6 +137,7 @@ public struct FormulaKit {
             self.symbolRenderScratch = symbolRenderScratch
             self.autoStretchDelimiters = autoStretchDelimiters
             self.mathFont = mathFont
+            self.inlineFractionsUseTextSize = inlineFractionsUseTextSize
         }
 
         public func withStyle(_ newStyle: MathStyle) -> Options {

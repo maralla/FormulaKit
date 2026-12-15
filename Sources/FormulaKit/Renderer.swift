@@ -1489,12 +1489,23 @@ public struct Renderer {
         } else {
             effectiveOptions = options
         }
+        let keepsTextSize =
+            effectiveOptions.inlineFractionsUseTextSize
+            && (effectiveOptions.style == .text || effectiveOptions.style == .textCramped)
+        let numStyle =
+            keepsTextSize
+            ? effectiveOptions.style
+            : effectiveOptions.style.fracNum()
+        let denStyle =
+            keepsTextSize
+            ? effectiveOptions.style.cramped()
+            : effectiveOptions.style.fracDenom()
         let numOpts =
-            node.value == "cfrac" ? effectiveOptions : effectiveOptions.withStyle(effectiveOptions.style.fracNum())
+            node.value == "cfrac" ? effectiveOptions : effectiveOptions.withStyle(numStyle)
         let denOpts =
             node.value == "cfrac"
             ? effectiveOptions.withStyle(.displayCramped)
-            : effectiveOptions.withStyle(effectiveOptions.style.fracDenom())
+            : effectiveOptions.withStyle(denStyle)
         let numerator = buildLayoutNode(node.children[0], options: numOpts),
             denominator = buildLayoutNode(node.children[1], options: denOpts),
             numBox = numerator.getBox(options: numOpts), denBox = denominator.getBox(options: denOpts),
