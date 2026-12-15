@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+
 @testable import FormulaKit
 
 /// The integral subscript must **tuck** under the sign's slant (TeX Rule 18):

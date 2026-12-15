@@ -10,7 +10,10 @@ final class FaceCorpusTests: XCTestCase {
     private static let face: TrueTypeMathFace? = {
         guard
             let url = Bundle.module.url(
-                forResource: "FeiMath-Regular", withExtension: "ttf", subdirectory: "Fixtures")
+                forResource: "FeiMath-Regular",
+                withExtension: "ttf",
+                subdirectory: "Fixtures"
+            )
         else {
             return nil
         }

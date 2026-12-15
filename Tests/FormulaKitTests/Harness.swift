@@ -72,6 +72,9 @@ enum Harness {
 
     static func write(_ latex: String, to name: String, size: CGFloat = 28) throws {
         try svg(latex, size: size).write(
-            toFile: "/tmp/fk/\(name).svg", atomically: true, encoding: .utf8)
+            toFile: "/tmp/fk/\(name).svg",
+            atomically: true,
+            encoding: .utf8
+        )
     }
 }

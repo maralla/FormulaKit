@@ -5,11 +5,11 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleIdentifier</key>
-	<string>formulakit.FormulaKitTests.resources</string>
+	<string>formulakit.FormulaKit.resources</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>FormulaKit_FormulaKitTests</string>
+	<string>FormulaKit_FormulaKit</string>
 	<key>CFBundlePackageType</key>
 	<string>BNDL</string>
 </dict>

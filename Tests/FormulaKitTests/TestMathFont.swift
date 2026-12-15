@@ -22,7 +22,10 @@ enum TestFonts {
     /// The STIX test fixture — test data, not a shipped resource.
     static var stixURL: URL? {
         Bundle.module.url(
-            forResource: "STIXTwoMath-Regular", withExtension: "ttf", subdirectory: "Fixtures")
+            forResource: "STIXTwoMath-Regular",
+            withExtension: "ttf",
+            subdirectory: "Fixtures"
+        )
     }
 
     /// Installs the STIX fixture as the measuring backend.

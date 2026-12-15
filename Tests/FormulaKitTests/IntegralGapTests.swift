@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+
 @testable import FormulaKit
 
 /// The horizontal clearance between an integral's ink and its subscript,
@@ -78,7 +79,9 @@ final class IntegralGapTests: XCTestCase {
         let sub = layout.textRuns.first { $0.string == "Y" }
         XCTAssertNotNil(sign); XCTAssertNotNil(sub)
         XCTAssertLessThan(
-            sub!.baselineOrigin.x, sign!.baselineOrigin.x + 28,
-            "subscript must tuck left of the operator's advance")
+            sub!.baselineOrigin.x,
+            sign!.baselineOrigin.x + 28,
+            "subscript must tuck left of the operator's advance"
+        )
     }
 }
