@@ -154,7 +154,8 @@ public final class TrueTypeMathFace: MathFontBackend, @unchecked Sendable {
             }
         }
         self.nameToGlyph = gNames
-        self.postScriptName = Self.parsePostScriptName(data: data, tables: tables)
+        self.postScriptName =
+            Self.parsePostScriptName(data: data, tables: tables)
             ?? "TrueTypeMathFace"
         let mathConstants = tables["MATH"].flatMap {
             OpenTypeMathConstants(data: data, tableOffset: $0.offset)
@@ -240,7 +241,8 @@ public final class TrueTypeMathFace: MathFontBackend, @unchecked Sendable {
             if platform == 0 || platform == 3 {
                 decoded = String(bytes: bytes, encoding: .utf16BigEndian)
             } else {
-                decoded = String(bytes: bytes, encoding: .macOSRoman)
+                decoded =
+                    String(bytes: bytes, encoding: .macOSRoman)
                     ?? String(bytes: bytes, encoding: .ascii)
             }
             guard let value = decoded, !value.isEmpty else { continue }
