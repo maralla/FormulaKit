@@ -103,6 +103,29 @@ public struct Evaluator: Sendable {
         while index < nodes.count {
             let node = nodes[index]
 
+            // TeX spacing/size commands (`\,`, `\;`, `\quad`, `\bigl(`,
+            // …) carry layout intent only; they are not operands and must
+            // not introduce a NaN into numeric evaluation (for example
+            // `T\,(...)`).
+            if node.type == .symbol,
+                node.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            {
+                index += 1
+                continue
+            }
+            if node.type == .function, isIgnoredLayoutCommand(node.value) {
+                index += 1
+                // A layout command between two operands is still an
+                // implicit multiplication boundary: `T\,(...)` means
+                // `T * (...)`.
+                if previousWasOperand, index < nodes.count,
+                    isOperandStart(nodes[index])
+                {
+                    ops.append("*")
+                }
+                continue
+            }
+
             // ---- operators -------------------------------------------------
             if let op = operatorText(node) {
                 let unary = !previousWasOperand && (op == "-" || op == "+" || op == "±" || op == "∓")
@@ -201,8 +224,29 @@ public struct Evaluator: Sendable {
         return operatorText(nodes[index]) != nil
     }
 
+    private func isIgnoredLayoutCommand(_ name: String) -> Bool {
+        switch name {
+        case "thinspace", "medspace", "thickspace", "negthinspace",
+            "negmedspace", "negthickspace", "enspace", "enskip", "quad", "qquad",
+            "middledelim":
+            return true
+        default:
+            return name.hasPrefix("hspace:") || name.hasPrefix("big:")
+                || name.hasPrefix("bigopen:") || name.hasPrefix("bigclose:")
+                || name.hasPrefix("bigrel:")
+        }
+    }
+
     private func isOperandStart(_ node: ParseNode) -> Bool {
         if operatorText(node) != nil { return false }
+        if node.type == .symbol,
+            node.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        {
+            return false
+        }
+        if node.type == .function, isIgnoredLayoutCommand(node.value) {
+            return false
+        }
         switch node.type {
         case .number, .symbol, .text: return true
         case .group: return !node.children.isEmpty
@@ -244,40 +288,44 @@ public struct Evaluator: Sendable {
         if baseName == "∑" || baseName == "∏" {
             guard let sub = subNode else { return (.nan, 0) }
             guard let range = try parseLimits(sub, upper: supNode) else { return (.nan, 0) }
-            guard following.count > 0 else { return (.nan, 0) }
-            // The body is the next atom — for `\sum_{i=1}^{n} i^2` that is
-            // `i^2`; for `\sum_{i} x_i` it is `x_i`.
-            let bodyNode = following[0]
+            let stripped = strippingIgnoredLayoutCommands(following)
+            guard let bodyNode = stripped.nodes.first else { return (.nan, 0) }
             var acc = baseName == "∏" ? 1.0 : 0.0
-            guard range.count <= maxIterations else { return (.nan, 0) }
+            guard range.count <= maxIterations else { return (.nan, 1 + stripped.skipped) }
             for i in range {
                 var child = self
                 child.variables[subName(sub)] = Double(i)
                 let term = try child.value(of: bodyNode)
                 acc = baseName == "∏" ? acc * term : acc + term
             }
-            return (acc, 1)
+            return (acc, 1 + stripped.skipped)
         }
 
         // `\log_2 x` — the subscript is the base.
         if baseNode.type == .symbol, baseNode.value == "log", let sub = subNode {
             let base = try sequenceValue([sub])
-            guard following.count > 0 else { return (.nan, 0) }
-            let argument = try sequenceValue([following[0]])
-            if base <= 0 || base == 1 { return (.nan, 1) }
-            return (log(argument) / log(base), 1)
+            let stripped = strippingIgnoredLayoutCommands(following)
+            guard let first = stripped.nodes.first else {
+                return (.nan, stripped.skipped)
+            }
+            let argument = try sequenceValue([first])
+            if base <= 0 || base == 1 { return (.nan, 1 + stripped.skipped) }
+            return (log(argument) / log(base), 1 + stripped.skipped)
         }
 
         // `\sin^2 x` — the superscript is a power of the function value.
         if baseNode.type == .symbol, isKnownFunction(baseNode.value) {
-            guard following.count > 0 else { return (.nan, 0) }
-            let argument = try sequenceValue([following[0]])
+            let stripped = strippingIgnoredLayoutCommands(following)
+            guard let first = stripped.nodes.first else {
+                return (.nan, stripped.skipped)
+            }
+            let argument = try sequenceValue([first])
             var result = try callFunction(baseNode.value, [argument])
             if let sup = supNode {
                 let power = try sequenceValue([sup])
                 result = pow(result, power)
             }
-            return (result, 1)
+            return (result, 1 + stripped.skipped)
         }
 
         // `x_i` / `x_j` — a subscripted variable. Its name is the base symbol
@@ -357,31 +405,37 @@ public struct Evaluator: Sendable {
         name: String,
         following: [ParseNode]
     ) throws -> (value: Double, consumed: Int) {
-        guard let first = following.first else {
+        let stripped = strippingIgnoredLayoutCommands(following)
+        let skipped = stripped.skipped
+        guard let first = stripped.nodes.first else {
             // A bare function name with no argument — not numeric.
-            return (.nan, 0)
+            return (.nan, skipped)
         }
         // A parenthesised argument list: `\max(x, y)`, `\sin(x)`.
         if first.type == .function, first.value == "leftright" {
             let args = try arguments(in: first)
             if name == "max" || name == "min" {
-                guard let v = name == "max" ? args.max() : args.min() else { return (.nan, 1) }
-                return (v, 1)
+                guard let v = name == "max" ? args.max() : args.min() else {
+                    return (.nan, 1 + skipped)
+                }
+                return (v, 1 + skipped)
             }
-            return (try callFunction(name, args), 1)
+            return (try callFunction(name, args), 1 + skipped)
         }
         // A group: `\sin{x}`, `\max{x, y}`.
         if first.type == .group {
             let args = try groupArguments(first)
             if name == "max" || name == "min" {
-                guard let v = name == "max" ? args.max() : args.min() else { return (.nan, 1) }
-                return (v, 1)
+                guard let v = name == "max" ? args.max() : args.min() else {
+                    return (.nan, 1 + skipped)
+                }
+                return (v, 1 + skipped)
             }
-            return (try callFunction(name, args), 1)
+            return (try callFunction(name, args), 1 + skipped)
         }
         // A single atom: `\sin x`.
         let v = try sequenceValue([first])
-        return (try callFunction(name, [v]), 1)
+        return (try callFunction(name, [v]), 1 + skipped)
     }
 
     /// Splits `\left( … \right)` into comma-separated arguments.
@@ -605,6 +659,24 @@ public struct Evaluator: Sendable {
 
     private func isKnownFunction(_ name: String) -> Bool {
         Evaluator.functions.contains(name)
+    }
+
+    /// Removes leading layout-only commands (spaces / big delimiters) before
+    /// looking for a function's argument, returning the number skipped so the
+    /// caller can advance the outer sequence correctly.
+    private func strippingIgnoredLayoutCommands(
+        _ nodes: [ParseNode]
+    ) -> (nodes: [ParseNode], skipped: Int) {
+        var index = 0
+        while index < nodes.count {
+            let node = nodes[index]
+            guard node.type == .function,
+                isIgnoredLayoutCommand(node.value)
+            else { break }
+            index += 1
+        }
+        if index == 0 { return (nodes, 0) }
+        return (Array(nodes[index...]), index)
     }
 
     private static func applyBinary(_ op: String, _ l: Double, _ r: Double) -> Double {
